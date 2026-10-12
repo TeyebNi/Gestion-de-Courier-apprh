@@ -372,6 +372,38 @@
 }
 </style>
 
+<script>
+// Impression directe : tout lien ".js-print" charge son document (PDF ou page)
+// dans une iframe cachée puis ouvre la fenêtre d'impression du navigateur
+// (choix de l'imprimante) — sans téléchargement ni nouvel onglet. En cas
+// d'échec (navigateur qui bloque l'impression d'une iframe), le document
+// s'ouvre simplement dans un nouvel onglet.
+document.addEventListener('click', function (e) {
+    var link = e.target.closest('a.js-print');
+    if (!link) { return; }
+    e.preventDefault();
+
+    var old = document.getElementById('printFrame');
+    if (old) { old.remove(); }
+
+    var frame = document.createElement('iframe');
+    frame.id = 'printFrame';
+    frame.style.cssText = 'position:fixed; right:0; bottom:0; width:0; height:0; border:0; visibility:hidden;';
+    frame.onload = function () {
+        setTimeout(function () {
+            try {
+                frame.contentWindow.focus();
+                frame.contentWindow.print();
+            } catch (err) {
+                window.open(link.href, '_blank');
+            }
+        }, 400);
+    };
+    frame.src = link.href;
+    document.body.appendChild(frame);
+});
+</script>
+
 @yield('scripts')
 
 <!-- Déconnexion automatique après 60 minutes d'inactivité -->

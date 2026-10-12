@@ -916,6 +916,31 @@ class DepotTest extends TestCase
         $this->actingAs($user)->get("/depot/print_re%C3%A7u/{$demande->id}")->assertOk();
     }
 
+    public function test_receipt_is_served_inline_for_direct_printing_not_downloaded(): void
+    {
+        $user = User::factory()->create(['role' => UserRole::User]);
+        $demande = $this->makeDepot();
+
+        $response = $this->actingAs($user)->get("/depot/print_re%C3%A7u/{$demande->id}");
+
+        $response->assertOk();
+        $response->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('inline;', $response->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('%PDF', $response->getContent());
+    }
+
+    public function test_receipt_print_button_opens_the_print_dialog_directly(): void
+    {
+        $user = User::factory()->create(['role' => UserRole::User]);
+        $this->makeDepot();
+
+        $response = $this->actingAs($user)->get('/depot');
+
+        $response->assertOk();
+        $response->assertSee('js-print', false);
+        $response->assertSee('contentWindow.print()', false);
+    }
+
     public function test_a_service_user_cannot_print_a_receipt_for_a_citizens_demande(): void
     {
         $serviceUser = User::factory()->create(['role' => UserRole::User, 'service' => 'Etat Civil']);

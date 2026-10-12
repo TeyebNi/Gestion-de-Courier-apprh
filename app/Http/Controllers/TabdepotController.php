@@ -91,8 +91,13 @@ class TabdepotController extends Controller
         ]);
         $mpdf->WriteHTML($html);
 
-        return response($mpdf->Output('recu_depot_' . $detailf->id . '.pdf', \Mpdf\Output\Destination::DOWNLOAD), 200)
-            ->header('Content-Type', 'application/pdf');
+        // Affiché dans le navigateur (inline) plutôt que téléchargé : le bouton
+        // "Imprimer" le charge dans une iframe cachée et ouvre directement la
+        // fenêtre d'impression (choix de l'imprimante), sans passer par un
+        // fichier PDF enregistré sur le poste.
+        return response($mpdf->Output('recu_depot_' . $detailf->id . '.pdf', \Mpdf\Output\Destination::STRING_RETURN), 200)
+            ->header('Content-Type', 'application/pdf')
+            ->header('Content-Disposition', 'inline; filename="recu_depot_' . $detailf->id . '.pdf"');
     }
 
     /**
