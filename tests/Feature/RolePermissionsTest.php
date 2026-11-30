@@ -59,7 +59,8 @@ class RolePermissionsTest extends TestCase
         $restrictedAdmin = User::factory()->create(['role' => UserRole::Admin, 'can_manage_users' => false, 'can_access_cabinet' => false]);
 
         $this->actingAs($restrictedAdmin)->get('/utilisateurs')->assertForbidden();
-        $this->actingAs($restrictedAdmin)->get('/orientation')->assertOk();
+        // La liste des services est réservée à un administrateur complet.
+        $this->actingAs($restrictedAdmin)->get('/orientation')->assertForbidden();
         $this->actingAs($restrictedAdmin)->get('/depot')->assertOk();
 
         // Avec l'accès Cabinet, il voit seulement "Destinataires" (pas tous les comptes).
@@ -108,9 +109,45 @@ class RolePermissionsTest extends TestCase
         ]);
 
         $this->actingAs($accueilLikeAdmin)->get('/circuit/fatou')->assertForbidden();
-        // Toujours admin : garde Orientation/Dépôt.
-        $this->actingAs($accueilLikeAdmin)->get('/orientation')->assertOk();
         $this->actingAs($accueilLikeAdmin)->get('/depot')->assertOk();
+    }
+
+    public function test_accueil_cannot_manage_services_nor_delete_permanently_but_a_full_admin_can(): void
+    {
+        $accueil = User::factory()->create(['role' => UserRole::Admin, 'can_manage_users' => false, 'can_access_cabinet' => false, 'can_access_all_services' => false]);
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $service = \App\Models\Orientation::create(['name' => 'Service Foncier']);
+        $courrier = Tabdepot::create(['daterecp' => '2026-11-30']);
+        $courrier->delete();
+
+        // Orientation : ni la page, ni création / modification / suppression.
+        $this->actingAs($accueil)->get('/orientation')->assertForbidden();
+        $this->actingAs($accueil)->post('/orientation', ['name' => 'Service Pirate'])->assertForbidden();
+        $this->actingAs($accueil)->put("/orientation/{$service->id}", ['name' => 'Renommé'])->assertForbidden();
+        $this->actingAs($accueil)->delete("/orientation/{$service->id}")->assertForbidden();
+        $this->actingAs($accueil)->get('/')->assertDontSee(route('orientation.index'));
+
+        // Corbeille : restaurer oui, supprimer définitivement non.
+        $this->actingAs($accueil)->delete("/depot-corbeille/{$courrier->id}")->assertForbidden();
+        $this->actingAs($accueil)->delete('/depot-corbeille')->assertForbidden();
+        $this->assertNotNull(Tabdepot::withTrashed()->find($courrier->id));
+
+        $this->actingAs($admin)->get('/orientation')->assertOk();
+        $this->actingAs($admin)->delete("/depot-corbeille/{$courrier->id}");
+        $this->assertNull(Tabdepot::withTrashed()->find($courrier->id));
+    }
+
+    public function test_an_accueil_account_can_be_deleted_but_not_a_full_admin(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $autreAdmin = User::factory()->create(['role' => UserRole::Admin]);
+        $accueil = User::factory()->create(['role' => UserRole::Admin, 'can_manage_users' => false, 'can_access_cabinet' => false, 'can_access_all_services' => false]);
+
+        $this->actingAs($admin)->delete("/utilisateurs/{$accueil->id}")->assertSessionHas('success');
+        $this->assertNull($accueil->fresh());
+
+        $this->actingAs($admin)->delete("/utilisateurs/{$autreAdmin->id}")->assertSessionHas('error');
+        $this->assertNotNull($autreAdmin->fresh());
     }
 
     public function test_restricted_admin_sees_the_minimal_accueil_dashboard(): void

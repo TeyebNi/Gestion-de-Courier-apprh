@@ -55,6 +55,7 @@ Route::middleware('auth')->group(function () {
     Route::get('circuit/service', [CircuitController::class, 'serviceIndex'])->name('circuit.service.index');
     Route::get('circuit/service/export', [CircuitController::class, 'serviceExportExcel'])->name('circuit.service.export');
     Route::post('circuit/{tabdepot}/cloturer', [CircuitController::class, 'closeDemande'])->name('circuit.cloturer');
+    Route::post('circuit/{tabdepot}/renvoyer-cabinet', [CircuitController::class, 'returnToCabinet'])->name('circuit.renvoyer-cabinet');
 
     // Cette route générique doit rester APRÈS toutes les routes littérales ci-dessus
     // (circuit/suivi, circuit/fatou, circuit/service),

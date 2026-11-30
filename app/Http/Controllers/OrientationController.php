@@ -22,7 +22,7 @@ class OrientationController extends Controller
         if ($search) {
             $query->where('name', 'like', "%{$search}%");
         }
-        $client['orientation'] = $query->paginate(5)->appends(['search' => $search]);
+        $client['orientation'] = $query->paginate(10)->appends(['search' => $search]);
         return view('orientation.index', $client)->with('search', $search);
     }
 

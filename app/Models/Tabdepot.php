@@ -68,6 +68,38 @@ class Tabdepot extends Model
             || $user->ownsFile($this->service_assigne);
     }
 
+    /**
+     * Seuils d'ancienneté d'un courrier à son étape actuelle (en jours) :
+     * au-delà, il est signalé en orange (à surveiller) puis en rouge (en retard).
+     */
+    public const JOURS_A_SURVEILLER = 7;
+    public const JOURS_EN_RETARD = 15;
+
+    /**
+     * Dernière étape du circuit : sa date dit depuis quand le courrier
+     * attend là où il est (à charger avec with('dernierHistorique') dans les
+     * listes, pour éviter une requête par ligne).
+     */
+    public function dernierHistorique()
+    {
+        return $this->hasOne(DemandeHistorique::class, 'tabdepot_id')->latestOfMany();
+    }
+
+    /**
+     * Nombre de jours passés à l'étape actuelle (null une fois clôturé : il
+     * n'attend plus personne).
+     */
+    public function joursALEtape(): ?int
+    {
+        if ($this->statut_circuit === 'cloture') {
+            return null;
+        }
+
+        $depuis = $this->dernierHistorique?->created_at ?? $this->created_at;
+
+        return $depuis ? (int) floor($depuis->diffInDays(now())) : null;
+    }
+
     public function historiques()
     {
         return $this->hasMany(DemandeHistorique::class, 'tabdepot_id')->orderByDesc('created_at');
@@ -146,14 +178,28 @@ class Tabdepot extends Model
         $parent = isset($holder) && $holder?->division_of ? ' — ' . self::serviceName($holder->division_of) : '';
 
         return match ($this->destination_type) {
-            'maire_adjoint' => ($holder?->ordre ?? null)
-                ? ['le ', self::adjointLabel($holder->ordre)]
-                : ["l'", 'Adjoint au Maire'],
-            'chef_service' => ['le ', 'Chef de Service' . $parent],
+            // L'identifiant de file est désormais le poste lui-même
+            // (« 2e Adjoint au Maire », « Chef de Service — Service X ») :
+            // il se lit tel quel, même si le compte a été supprimé depuis.
+            'maire_adjoint' => match (true) {
+                (bool) ($holder?->ordre ?? null) => ['le ', self::adjointLabel($holder->ordre)],
+                (bool) preg_match('/^\d+(er|e) Adjoint au Maire$/u', $value) => ['le ', $value],
+                default => ["l'", 'Adjoint au Maire'],
+            },
+            'chef_service' => match (true) {
+                $parent !== '' => ['le ', 'Chef de Service' . $parent],
+                str_starts_with($value, 'Chef de Service — ') => ['le ', $value],
+                default => ['le ', 'Chef de Service'],
+            },
             'conseiller' => ['le ', stripos($value, 'conseiller') === 0 ? $value : 'Conseiller : ' . $value],
             'externe' => ["l'", 'Autorité externe : ' . $value],
             'autre' => ['', $value],
-            default => ['le ', self::serviceName($value)],
+            // Courrier orienté vers un service : c'est son Chef de Service qui
+            // le reçoit (User::fileKeys()), d'où « Chez le Chef de Service —
+            // Service X ». Sans Chef de Service, le service seul.
+            default => User::where('role_kind', 'chef_service')->where('division_of', $this->service_assigne)->exists()
+                ? ['le ', 'Chef de Service — ' . self::serviceName($value)]
+                : ['le ', self::serviceName($value)],
         };
     }
 

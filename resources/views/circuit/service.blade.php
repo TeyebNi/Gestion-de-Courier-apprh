@@ -28,6 +28,10 @@ document.addEventListener('DOMContentLoaded', function () {
 </script>
 @endif
 
+@if($errors->any())
+<div class="alert alert-danger">{{ $errors->first() }}</div>
+@endif
+
 <div class="row">
     <div class="col-md-12">
         <div class="card">
@@ -90,7 +94,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <td class="text-truncate" style="max-width:160px;" title="{{ $d->nom }}">{{ $d->nom ?: '—' }}</td>
                                 <td>{{ $d->tel ?: '—' }}</td>
                                 <td class="text-truncate" style="max-width:220px;" title="{{ $d->remarque_maire }}">{{ $d->remarque_maire ?: '—' }}</td>
-                                <td>{{ $d->updated_at->format('d/m/Y H:i') }}</td>
+                                <td>{{ $d->updated_at->format('d/m/Y H:i') }}<br>@include('partials.anciennete', ['demande' => $d])</td>
                                 <td>
                                     @if($d->piece_jointe)
                                     <a href="{{ route('depot.piece-jointe', $d) }}" target="_blank" class="btn btn-secondary btn-sm" title="Voir la pièce jointe"><i class="fas fa-paperclip"></i></a>
@@ -109,6 +113,10 @@ document.addEventListener('DOMContentLoaded', function () {
                                         data-id="{{ $d->id }}" data-resolution="convoquer" data-btn-class="btn-warning"
                                         data-title="Convoquer le demandeur" data-body="Convoquer le demandeur pour le courrier {{ $d->reference ?: '#' . $d->id }} ?" data-confirm-label="Oui, convoquer">
                                         <i class="fas fa-phone"></i> Convoquer
+                                    </button>
+                                    <button type="button" class="btn btn-outline-danger btn-sm" title="Ce courrier ne vous concerne pas : le renvoyer au Cabinet pour qu'il soit réorienté" data-toggle="modal" data-target="#renvoiModal"
+                                        data-id="{{ $d->id }}" data-reference="{{ $d->reference ?: '#' . $d->id }}">
+                                        <i class="fas fa-undo"></i> Renvoyer au Cabinet
                                     </button>
                                 </td>
                             </tr>
@@ -220,10 +228,44 @@ document.addEventListener('DOMContentLoaded', function () {
     </div>
 </div>
 
+<!-- Modal Renvoyer au Cabinet (erreur d'orientation) -->
+<div class="modal fade" id="renvoiModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Renvoyer le courrier <span id="renvoiReference"></span> au Cabinet</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <form id="renvoiForm" method="POST" action="">
+                @csrf
+                <div class="modal-body">
+                    <p class="text-muted">À utiliser quand ce courrier ne concerne pas votre service : le Cabinet le réorientera.</p>
+                    <div class="form-group">
+                        <label for="renvoiMotif">Motif <span class="text-danger">*</span></label>
+                        <textarea name="motif" id="renvoiMotif" class="form-control" rows="3" maxlength="1000" required placeholder="Ex : concerne le Service Foncier, pas notre service.">{{ old('motif') }}</textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn btn-danger">Renvoyer au Cabinet</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 @endsection
 
 @section('scripts')
 <script>
+$('#renvoiModal').on('show.bs.modal', function (event) {
+    var button = $(event.relatedTarget);
+    $('#renvoiForm').attr('action', '{{ url('/circuit') }}/' + button.data('id') + '/renvoyer-cabinet');
+    $('#renvoiReference').text(button.data('reference'));
+});
+
 $('#resolutionModal').on('show.bs.modal', function (event) {
     var button = $(event.relatedTarget);
     var id = button.data('id');

@@ -13,6 +13,18 @@ class Orientation extends Model
     protected $hidden=['created_at' ,'updated_at'];
 
     /**
+     * Services qui ont quelqu'un pour recevoir leurs courriers : un Chef de
+     * Service, ou un compte agent rattaché au service. Orienter vers un
+     * service sans destinataire, c'est un courrier que personne ne voit.
+     */
+    public static function namesWithDestinataire(): array
+    {
+        return User::where('role_kind', 'chef_service')->whereNotNull('division_of')->pluck('division_of')
+            ->merge(User::whereNull('role_kind')->where('role', 'user')->whereNotNull('service')->pluck('service'))
+            ->unique()->values()->all();
+    }
+
+    /**
      * Renomme le service ET toutes ses références : son nom est stocké comme
      * simple chaîne (pas de clé étrangère) dans les comptes du service, le
      * service parent des Chefs de Service, les courriers qui lui

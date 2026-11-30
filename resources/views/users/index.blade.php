@@ -220,11 +220,11 @@ Les Utilisateurs
                     </div>
                     <div class="input-group mt-2" id="create_ordre_group" style="display:none;">
                         <div class="input-group-prepend">
-                            <span class="input-group-text">Ordre d'affichage</span>
+                            <span class="input-group-text">Rang *</span>
                         </div>
-                        <input type="number" min="0" class="form-control" name="ordre" id="create_ordre" placeholder="Ex: 1, 2, 3...">
+                        <input type="number" min="1" class="form-control" name="ordre" id="create_ordre" placeholder="Ex : 1 pour le 1er Adjoint, 2 pour le 2e...">
                     </div>
-                    <small class="text-muted d-block mt-1" id="create_ordre_note" style="display:none;">Détermine l'ordre d'apparition dans les listes du Cabinet de Maire (le plus petit en premier). Laisser vide pour un tri alphabétique par défaut.</small>
+                    <small class="text-muted d-block mt-1" id="create_ordre_note" style="display:none;">Le rang identifie le poste (« 1er Adjoint au Maire »...) : il reste le même quand la personne change. Pour remplacer un Adjoint, modifiez simplement le nom, l'email et le mot de passe de ce compte.</small>
                     <div id="create_admin_permissions_group" style="display:none;">
                         <hr>
                         <p class="text-muted mb-2" style="font-size:0.85em;">Droits admin supplémentaires (décochez pour restreindre ce compte, ex: Accueil) :</p>
@@ -344,11 +344,11 @@ Les Utilisateurs
                     </div>
                     <div class="input-group mt-2" id="edit_ordre_group" style="display:none;">
                         <div class="input-group-prepend">
-                            <span class="input-group-text">Ordre d'affichage</span>
+                            <span class="input-group-text">Rang *</span>
                         </div>
-                        <input type="number" min="0" class="form-control" name="ordre" id="edit_ordre" placeholder="Ex: 1, 2, 3...">
+                        <input type="number" min="1" class="form-control" name="ordre" id="edit_ordre" placeholder="Ex : 1 pour le 1er Adjoint, 2 pour le 2e...">
                     </div>
-                    <small class="text-muted d-block mt-1" id="edit_ordre_note" style="display:none;">Détermine l'ordre d'apparition dans les listes du Cabinet de Maire (le plus petit en premier). Laisser vide pour un tri alphabétique par défaut.</small>
+                    <small class="text-muted d-block mt-1" id="edit_ordre_note" style="display:none;">Le rang identifie le poste (« 1er Adjoint au Maire »...) : il reste le même quand la personne change. Pour remplacer un Adjoint, modifiez simplement le nom, l'email et le mot de passe de ce compte.</small>
                     <div id="edit_admin_permissions_group" style="display:none;">
                         <hr>
                         <p class="text-muted mb-2" style="font-size:0.85em;">Droits admin supplémentaires (décochez pour restreindre ce compte, ex: Accueil) :</p>
@@ -563,6 +563,7 @@ function toggleServiceField(kind, prefix) {
     var hasDisplayOrder = ROLES_WITH_DISPLAY_ORDER.indexOf(kind) !== -1;
     $('#' + prefix + '_ordre_group').toggle(hasDisplayOrder);
     $('#' + prefix + '_ordre_note').toggle(hasDisplayOrder);
+    document.getElementById(prefix + '_ordre').required = hasDisplayOrder;
     if (!hasDisplayOrder) {
         $('#' + prefix + '_ordre').val('');
     }

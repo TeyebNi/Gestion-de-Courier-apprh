@@ -67,9 +67,8 @@ class UserController extends Controller
      * - un seul Chef de Service par service ;
      * - un seul rang (ordre d'affichage) par Adjoint au Maire / Conseiller
      *   (pas deux "Adjoint au Maire n° 1") ;
-     * - pas deux comptes avec le même identifiant de file (
-     *   titre de Conseiller, nom d'Adjoint/Chef de Service), ni un
-     *   identifiant identique à un service existant.
+     * - pas deux comptes avec le même identifiant de poste (voir
+     *   User::posteKey()), ni un identifiant identique à un service existant.
      */
     private function postConflict(Request $request, ?string $specialKind, ?string $service, ?int $ignoreUserId = null): ?array
     {
@@ -96,7 +95,11 @@ class UserController extends Controller
         }
 
         if ($this->routingKeyTaken($service, $ignoreUserId)) {
-            $field = in_array($specialKind, User::rolesWithOwnTitle(), true) ? 'role_title' : 'name';
+            $field = match ($specialKind) {
+                'maire_adjoint' => 'ordre',
+                'chef_service' => 'division_of',
+                default => 'role_title',
+            };
             $holder = User::whereNotNull('role_kind')->where('service', $service)
                 ->when($ignoreUserId, fn ($q) => $q->where('id', '!=', $ignoreUserId))
                 ->first();
@@ -175,7 +178,7 @@ class UserController extends Controller
               ->orWhere('email', 'like', "%{$search}%");
         });
     }
-    $users = $query->paginate(5)->appends(['search' => $search]);
+    $users = $query->paginate(10)->appends(['search' => $search]);
     $services = Orientation::pluck('name');
     $adminCount = User::where('role', 'admin')->count();
     return view('users.index', compact('users', 'services', 'adminCount', 'search', 'cabinetScoped'));
@@ -194,7 +197,7 @@ class UserController extends Controller
             'role_kind' => ['nullable', Rule::in(array_merge(['user'], array_keys(User::specialServiceRoles())))],
             'division_of' => [Rule::requiredIf(in_array($request->role_kind, User::serviceNestedRoleKinds())), 'nullable', Rule::in(Orientation::pluck('name'))],
             'role_title' => [Rule::requiredIf(in_array($request->role_kind, User::rolesWithOwnTitle())), 'nullable', 'string', 'max:255'],
-            'ordre' => ['nullable', 'integer', 'min:0'],
+            'ordre' => [Rule::requiredIf($request->role_kind === 'maire_adjoint'), 'nullable', 'integer', 'min:1'],
             'service' => ['nullable', 'string', 'max:255'],
         ], [
             'name.regex' => "Le nom ne doit contenir que des lettres, espaces, apostrophes et tirets.",
@@ -205,6 +208,7 @@ class UserController extends Controller
             'division_of.required' => 'Veuillez choisir de quel service dépend ce compte.',
             'division_of.in' => 'Veuillez choisir un service valide.',
             'role_title.required' => 'Veuillez indiquer le titre de ce poste.',
+            'ordre.required' => "Le rang de l'Adjoint au Maire est obligatoire : c'est lui qui identifie le poste (1er, 2e Adjoint...).",
         ]);
 
         $isAdminOrFatou = in_array($request->role, ['admin', 'fatou']);
@@ -212,17 +216,12 @@ class UserController extends Controller
         $hasOwnTitle = in_array($specialKind, User::rolesWithOwnTitle());
         $hasDisplayOrder = in_array($specialKind, User::rolesWithDisplayOrder());
 
-        // Un compte "à la carte" (Adjoint au Maire/Chef de Service) a sa
-        // propre file individuelle identifiée par son propre nom. Un
-        // Conseiller a un titre de poste propre (ex:
-        // "Conseiller chargé de l'informatique"),
-        // indépendant de la personne qui l'occupe : c'est ce titre, pas celui
-        // de la personne, qui sert d'identifiant de file — pour qu'un
-        // changement de titulaire ne change rien au routage.
+        // Un compte "à la carte" est identifié par son POSTE (rang, service
+        // dirigé, titre), jamais par le nom de la personne : un changement de
+        // titulaire ne change rien au routage (voir User::posteKey()).
         $service = match (true) {
             $isAdminOrFatou => null,
-            $hasOwnTitle => $request->role_title,
-            $specialKind !== null => $request->name,
+            $specialKind !== null => User::posteKey($specialKind, $request->filled('ordre') ? (int) $request->ordre : null, $request->role_title, $request->division_of),
             default => $request->service,
         };
 
@@ -266,7 +265,7 @@ class UserController extends Controller
                   ->orWhere('details', 'like', "%{$search}%");
             });
         }
-        $logs = $query->paginate(5)->appends(['search' => $search]);
+        $logs = $query->paginate(10)->appends(['search' => $search]);
 
         return view('users.audit-log', compact('logs', 'search'));
     }
@@ -299,7 +298,7 @@ class UserController extends Controller
         'role_kind' => ['nullable', Rule::in(array_merge(['user'], array_keys(User::specialServiceRoles())))],
         'division_of' => [Rule::requiredIf(in_array($request->role_kind, User::serviceNestedRoleKinds())), 'nullable', Rule::in(Orientation::pluck('name'))],
         'role_title' => [Rule::requiredIf(in_array($request->role_kind, User::rolesWithOwnTitle())), 'nullable', 'string', 'max:255'],
-        'ordre' => ['nullable', 'integer', 'min:0'],
+        'ordre' => [Rule::requiredIf($request->role_kind === 'maire_adjoint'), 'nullable', 'integer', 'min:1'],
         'service' => ['nullable', 'string', 'max:255'],
         'can_manage_users' => ['nullable', 'boolean'],
         'can_access_cabinet' => ['nullable', 'boolean'],
@@ -313,6 +312,7 @@ class UserController extends Controller
         'division_of.required' => 'Veuillez choisir de quel service dépend ce compte.',
         'division_of.in' => 'Veuillez choisir un service valide.',
         'role_title.required' => 'Veuillez indiquer le titre de ce poste.',
+        'ordre.required' => "Le rang de l'Adjoint au Maire est obligatoire : c'est lui qui identifie le poste (1er, 2e Adjoint...).",
     ]);
 
     if ($user->isAdmin() && $request->role === 'user' && User::where('role', 'admin')->count() <= 1) {
@@ -336,13 +336,22 @@ class UserController extends Controller
 
     $service = match (true) {
         $isAdminOrFatou => null,
-        $hasOwnTitle => $request->role_title,
-        $specialKind !== null => $request->name,
+        $specialKind !== null => User::posteKey($specialKind, $request->filled('ordre') ? (int) $request->ordre : null, $request->role_title, $request->division_of),
         default => $request->service,
     };
 
     if ($conflict = $this->postConflict($request, $specialKind, $service, $user->id)) {
         return back()->withErrors($conflict)->withInput();
+    }
+
+    // Un poste qui a encore des courriers en cours ne peut pas changer de
+    // nature (Adjoint → Conseiller, ou compte ordinaire...) : ses courriers
+    // n'auraient plus de destinataire. Changer de rang/titre/service reste
+    // possible : les courriers suivent (User::moveFile()).
+    $oldKey = $user->service;
+    $oldKind = $user->role_kind;
+    if ($oldKind !== null && $oldKind !== $specialKind && ($enCours = $user->courriersEnCoursCount()) > 0) {
+        return back()->withErrors(['role_kind' => "Ce poste a encore {$enCours} courrier(s) en cours : terminez-les avant de changer la fonction de ce compte."])->withInput();
     }
 
     $user->update([
@@ -359,6 +368,10 @@ class UserController extends Controller
         'can_access_cabinet' => $request->role === 'admin' ? $request->boolean('can_access_cabinet') : true,
         'can_access_all_services' => $request->role === 'admin' ? $request->boolean('can_access_all_services') : true,
     ]);
+
+    if ($oldKind !== null && $oldKind === $specialKind && $oldKey && $service && $oldKey !== $service) {
+        User::moveFile($oldKey, $service, $specialKind);
+    }
 
     $roleLabel = $user->isAdmin() ? 'Administrateur' : 'Utilisateur';
 
@@ -389,8 +402,17 @@ class UserController extends Controller
             return redirect()->route('users.index')->with('error', 'Vous ne pouvez pas supprimer votre propre compte.');
         }
 
-        if ($user->isAdmin()) {
+        // Seul un administrateur complet est protégé : un compte Accueil (admin
+        // restreint) doit pouvoir être supprimé quand l'agent quitte son poste.
+        if ($user->isFullAdmin()) {
             return redirect()->route('users.index')->with('error', 'Impossible de supprimer un compte administrateur.');
+        }
+
+        // Un poste avec des courriers en cours ne disparaît pas : ils
+        // n'auraient plus de destinataire. Pour remplacer la personne, on
+        // modifie le compte (nom, email, mot de passe) — le poste reste.
+        if (($enCours = $user->courriersEnCoursCount()) > 0) {
+            return redirect()->route('users.index')->with('error', "Impossible de supprimer {$user->name} : ce poste a encore {$enCours} courrier(s) en cours. Pour remplacer la personne, modifiez plutôt le compte (nom, email, mot de passe) : le poste et ses courriers restent.");
         }
 
         $this->logAudit('deleted', $user);

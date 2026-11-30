@@ -18,6 +18,10 @@ Historique du Courrier
                 <a href="{{ route('circuit.suivi') }}" class="btn btn-secondary btn-sm">
                     <i class="fas fa-arrow-left"></i> Retour au suivi
                 </a>
+                @elseif(auth()->user()->canAccessCabinet())
+                <a href="{{ route('circuit.fatou.index') }}" class="btn btn-secondary btn-sm">
+                    <i class="fas fa-arrow-left"></i> Retour au Cabinet
+                </a>
                 @else
                 <a href="{{ route('circuit.service.index') }}" class="btn btn-secondary btn-sm">
                     <i class="fas fa-arrow-left"></i> Retour à vos courriers
@@ -89,7 +93,9 @@ Historique du Courrier
                             @if($h->user)
                                 <span class="text-muted">(par {{ $h->user->name }})</span>
                             @endif
-                            @php($commentaire = $voirAnnotations ? $h->commentaire : $h->commentaireSansAnnotations())
+                            @php
+                                $commentaire = $voirAnnotations ? $h->commentaire : $h->commentaireSansAnnotations();
+                            @endphp
                             @if($commentaire)
                                 <br><small class="text-muted">{{ $commentaire }}</small>
                             @endif

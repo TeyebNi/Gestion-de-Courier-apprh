@@ -82,7 +82,7 @@
                             <p>Dashboard</p>
                         </a>
                     </li>
-                    @if(auth()->check() && auth()->user()->isAdmin())
+                    @if(auth()->check() && auth()->user()->isFullAdmin())
                     <li class="{{ request()->is('orientation*') ? 'active' : '' }}">
                         <a href="{{ route('orientation.index') }}">
                             <i class="now-ui-icons location_compass-05"></i>

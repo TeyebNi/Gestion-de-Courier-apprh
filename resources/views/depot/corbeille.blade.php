@@ -15,7 +15,7 @@ Corbeille - Dépôt des Courriers
                 </h4>
                 <div class="d-flex align-items-center flex-wrap">
                     @include('partials.search-box', ['route' => 'depot.trashed', 'placeholder' => 'Rechercher par code, objet, téléphone...'])
-                    @if(auth()->user()->isAdmin() && $tabdepot->total() > 0)
+                    @if(auth()->user()->isFullAdmin() && $tabdepot->total() > 0)
                     <button type="button" class="btn btn-danger btn-sm mr-2" data-toggle="modal" data-target="#emptyTrashModal"><i class="fas fa-trash"></i> Tout supprimer</button>
                     @endif
                     <a href="{{ route('depot.index') }}" class="btn btn-secondary btn-sm">
@@ -52,7 +52,7 @@ Corbeille - Dépôt des Courriers
                                             <i class="fas fa-undo"></i> Restaurer
                                         </button>
                                     </form>
-                                    @if(auth()->user()->isAdmin())
+                                    @if(auth()->user()->isFullAdmin())
                                     <button type="button" class="btn btn-danger btn-sm force-delete-btn"
                                         data-id="{{ $item->id }}" data-nom="{{ $item->reference ?: 'ce courrier' }}"
                                         data-toggle="modal" data-target="#forceDeleteModal" title="Supprimer définitivement">
@@ -84,7 +84,7 @@ Corbeille - Dépôt des Courriers
     </div>
 </div>
 
-@if(auth()->user()->isAdmin())
+@if(auth()->user()->isFullAdmin())
 <div class="modal fade" id="emptyTrashModal" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-notify modal-lg modal-right modal-danger" role="document">
         <div class="modal-content">
@@ -134,7 +134,7 @@ Corbeille - Dépôt des Courriers
 @endsection
 
 @section('scripts')
-@if(auth()->user()->isAdmin())
+@if(auth()->user()->isFullAdmin())
 <script>
 $('#forceDeleteModal').on('show.bs.modal', function (event) {
     var button = $(event.relatedTarget);

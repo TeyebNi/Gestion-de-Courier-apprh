@@ -39,9 +39,9 @@ class TabdepotController extends Controller
         $search = $request->search;
         $statut = $request->statut;
 
-        $tabdepot = $this->applyFilters(Tabdepot::query(), $search, $statut)
+        $tabdepot = $this->applyFilters(Tabdepot::with('dernierHistorique'), $search, $statut)
             ->orderby('id', 'desc')
-            ->paginate(5)
+            ->paginate(10)
             ->appends(['search' => $search, 'statut' => $statut]);
 
         // Simple aperçu du prochain code (pas une réservation : le code réel
@@ -294,7 +294,7 @@ class TabdepotController extends Controller
                       ->orWhere('tel', 'like', "%{$search}%");
             })
             ->orderByDesc('deleted_at')
-            ->paginate(5)
+            ->paginate(10)
             ->appends(['search' => $search]);
 
         return view('depot.corbeille', compact('tabdepot', 'search'));
@@ -314,7 +314,7 @@ class TabdepotController extends Controller
 
     public function emptyTrash()
     {
-        if (! auth()->user()->isAdmin()) {
+        if (! auth()->user()->isFullAdmin()) {
             abort(403, "Seuls les administrateurs peuvent vider la corbeille.");
         }
 
@@ -331,7 +331,7 @@ class TabdepotController extends Controller
 
     public function forceDelete($id)
     {
-        if (! auth()->user()->isAdmin()) {
+        if (! auth()->user()->isFullAdmin()) {
             abort(403, "Seuls les administrateurs peuvent supprimer définitivement un courrier.");
         }
 

@@ -131,6 +131,7 @@ class CircuitWorkflowTest extends TestCase
         $accueil = User::factory()->create(['role' => UserRole::User]);
         $fatou = User::factory()->create(['role' => UserRole::Fatou]);
         \App\Models\Orientation::create(['name' => 'Service Technique']);
+        User::factory()->create(['role' => UserRole::User, 'role_kind' => 'chef_service', 'division_of' => 'Service Technique', 'service' => 'Chef de Service — Service Technique']);
         $depot = $this->makeDepot();
         $depot->update(['statut_circuit' => 'fatou', 'origine' => 'interne']);
 
@@ -144,7 +145,7 @@ class CircuitWorkflowTest extends TestCase
 
         // Suivi : où se trouve le courrier, mais pas les annotations.
         $this->actingAs($accueil)->get('/circuit/suivi')->assertOk()
-            ->assertSee('Chez le Service Technique')
+            ->assertSee('Chez le Chef de Service — Service Technique')
             ->assertDontSee('Annotations du Maire')
             ->assertDontSee('dossier incomplet');
 
@@ -155,7 +156,7 @@ class CircuitWorkflowTest extends TestCase
 
         // Historique : la destination reste visible, pas le texte du Maire.
         $this->actingAs($accueil)->get("/circuit/{$depot->id}/historique")->assertOk()
-            ->assertSee('Envoyée vers : Service Technique')
+            ->assertSee('Envoyée vers : Chef de Service — Service Technique')
             ->assertDontSee('dossier incomplet');
     }
 
@@ -200,7 +201,7 @@ class CircuitWorkflowTest extends TestCase
         $response->assertSee('<option value="service" selected>Service</option>', false);
     }
 
-    public function test_historique_transferts_are_paginated_by_five(): void
+    public function test_historique_transferts_are_paginated_by_ten(): void
     {
         $accueil = User::factory()->create(['role' => UserRole::User]);
         $depot = $this->makeDepot();
@@ -217,7 +218,7 @@ class CircuitWorkflowTest extends TestCase
 
         $response->assertOk();
         $response->assertViewHas('historiques', function ($historiques) {
-            return $historiques->count() === 5 && $historiques->total() === 15;
+            return $historiques->count() === 10 && $historiques->total() === 15;
         });
     }
 
@@ -226,6 +227,7 @@ class CircuitWorkflowTest extends TestCase
         $accueil = User::factory()->create(['role' => UserRole::User]);
         $fatou = User::factory()->create(['role' => UserRole::Fatou]);
         Orientation::create(['name' => 'Etat Civil']);
+        User::factory()->create(['role' => UserRole::User, 'role_kind' => 'chef_service', 'division_of' => 'Etat Civil', 'service' => 'Chef de Service — Etat Civil']);
 
         $depot = $this->makeDepot();
 
@@ -268,6 +270,7 @@ class CircuitWorkflowTest extends TestCase
     {
         $fatou = User::factory()->create(['role' => UserRole::Fatou]);
         Orientation::create(['name' => 'Etat Civil']);
+        User::factory()->create(['role' => UserRole::User, 'role_kind' => 'chef_service', 'division_of' => 'Etat Civil', 'service' => 'Chef de Service — Etat Civil']);
         $depot = $this->makeDepot();
         $depot->update(['statut_circuit' => 'fatou']);
 
@@ -650,7 +653,7 @@ class CircuitWorkflowTest extends TestCase
 
         $depot->refresh();
         $this->assertSame('Service Informatique', $depot->service_assigne);
-        $this->assertSame('Chez le Service Informatique', $depot->statutLabel());
+        $this->assertSame('Chez le Chef de Service — Service Informatique', $depot->statutLabel());
 
         // Son Chef de Service le voit dans sa file, avec ses annotations et la notification…
         $this->actingAs($chef)->get('/circuit/service')
@@ -663,11 +666,132 @@ class CircuitWorkflowTest extends TestCase
         // …et peut le clôturer.
         $this->actingAs($chef)->post("/circuit/{$depot->id}/cloturer", ['resolution' => 'traiter'])->assertSessionHasNoErrors();
         $this->assertSame('cloture', $depot->fresh()->statut_circuit);
+        $this->assertSame('Clôturée (Traitée) — par le Chef de Service — Service Informatique', $depot->fresh()->statutLabel());
 
         // Le Chef d'un autre service, non.
         $this->actingAs($autreChef)->get('/circuit/service')
             ->assertViewHas('demandesTraitees', fn ($demandes) => ! $demandes->contains('id', $depot->id));
         $this->actingAs($autreChef)->get("/circuit/{$depot->id}/historique")->assertForbidden();
+    }
+
+    public function test_a_recipient_can_send_a_misrouted_courrier_back_to_the_cabinet(): void
+    {
+        $fatou = User::factory()->create(['role' => UserRole::Fatou]);
+        $chef = User::factory()->create(['role' => UserRole::User, 'role_kind' => 'chef_service', 'division_of' => 'Service Informatique', 'name' => 'Chef Informatique', 'service' => 'Chef de Service — Service Informatique']);
+        $autre = User::factory()->create(['role' => UserRole::User, 'role_kind' => 'chef_service', 'division_of' => 'Service Technique', 'name' => 'Chef Technique', 'service' => 'Chef de Service — Service Technique']);
+        $depot = $this->makeDepot();
+        $depot->update(['statut_circuit' => 'service', 'destination_type' => 'service', 'service_assigne' => 'Service Informatique', 'remarque_maire' => 'À traiter']);
+        \App\Models\ServiceNotification::create(['service' => 'Service Informatique', 'iddmd' => $depot->id, 'message' => 'x']);
+
+        // Pas son service : refusé. Motif obligatoire.
+        $this->actingAs($autre)->post("/circuit/{$depot->id}/renvoyer-cabinet", ['motif' => 'x'])->assertForbidden();
+        $this->actingAs($chef)->post("/circuit/{$depot->id}/renvoyer-cabinet", ['motif' => ''])->assertSessionHasErrors('motif');
+        $this->assertSame('service', $depot->fresh()->statut_circuit);
+
+        $this->actingAs($chef)->post("/circuit/{$depot->id}/renvoyer-cabinet", ['motif' => 'Concerne le Service Foncier'])->assertSessionHasNoErrors();
+
+        $depot->refresh();
+        $this->assertSame('fatou', $depot->statut_circuit);
+        $this->assertNull($depot->service_assigne);
+        $this->assertDatabaseHas('service_notifications', ['iddmd' => $depot->id, 'is_read' => true]);
+
+        // Le Cabinet le retrouve dans sa file, avec le motif, et peut le réorienter.
+        $this->actingAs($fatou)->get('/circuit/fatou')
+            ->assertSee('Courrier renvoyé, à réorienter')
+            ->assertSee('Concerne le Service Foncier');
+        $this->actingAs($chef)->get('/circuit/service')
+            ->assertViewHas('demandes', fn ($d) => ! $d->contains('id', $depot->id));
+    }
+
+    public function test_cannot_route_to_a_service_that_has_no_account_to_receive_it(): void
+    {
+        $fatou = User::factory()->create(['role' => UserRole::Fatou]);
+        Orientation::create(['name' => 'Service Foncier']);
+        $depot = $this->makeDepot();
+        $depot->update(['statut_circuit' => 'fatou', 'origine' => 'interne']);
+
+        $this->actingAs($fatou)->get('/circuit/fatou')
+            ->assertViewHas('servicesSansDestinataire', fn ($s) => $s->contains('Service Foncier'));
+
+        $this->actingAs($fatou)->post("/circuit/{$depot->id}/decider", [
+            'remarque_maire' => 'RAS',
+            'destination_category' => 'service',
+            'destination_value' => 'Service Foncier',
+        ])->assertSessionHasErrors('destination_value');
+        $this->assertSame('fatou', $depot->fresh()->statut_circuit);
+
+        // Dès qu'un Chef de Service existe, c'est possible.
+        User::factory()->create(['role' => UserRole::User, 'role_kind' => 'chef_service', 'division_of' => 'Service Foncier', 'service' => 'Chef de Service — Service Foncier']);
+        $this->actingAs($fatou)->post("/circuit/{$depot->id}/decider", [
+            'remarque_maire' => 'RAS',
+            'destination_category' => 'service',
+            'destination_value' => 'Service Foncier',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('service', $depot->fresh()->statut_circuit);
+    }
+
+    public function test_excel_exports_neutralise_formulas_typed_in_fields(): void
+    {
+        $accueil = User::factory()->create(['role' => UserRole::User]);
+        $depot = $this->makeDepot();
+        $depot->update(['objet' => '=HYPERLINK("http://pirate","clic")', 'nom' => '@SUM(1+1)', 'statut_circuit' => 'fatou']);
+
+        $csv = $this->actingAs($accueil)->get('/depot/export')->streamedContent();
+
+        $this->assertStringContainsString("'=HYPERLINK", $csv);
+        $this->assertStringContainsString("'@SUM(1+1)", $csv);
+        $this->assertStringNotContainsString(';=HYPERLINK', $csv);
+        $this->assertStringNotContainsString(';"=HYPERLINK', $csv);
+    }
+
+    public function test_each_courrier_shows_how_long_it_has_been_waiting_at_its_step(): void
+    {
+        $accueil = User::factory()->create(['role' => UserRole::User]);
+        $recent = Tabdepot::create(['reference' => 'RECENT', 'daterecp' => '2026-11-30', 'statut_circuit' => 'fatou']);
+        $surveiller = Tabdepot::create(['reference' => 'SURV', 'daterecp' => '2026-11-30', 'statut_circuit' => 'fatou']);
+        $retard = Tabdepot::create(['reference' => 'RETARD', 'daterecp' => '2026-11-30', 'statut_circuit' => 'service', 'destination_type' => 'service', 'service_assigne' => 'Service X']);
+        $clos = Tabdepot::create(['reference' => 'CLOS', 'daterecp' => '2026-11-30', 'statut_circuit' => 'cloture']);
+
+        DemandeHistorique::create(['tabdepot_id' => $recent->id, 'vers_statut' => 'fatou']);
+        $h = DemandeHistorique::create(['tabdepot_id' => $surveiller->id, 'vers_statut' => 'fatou']);
+        \Illuminate\Support\Facades\DB::table('demande_historiques')->where('id', $h->id)->update(['created_at' => now()->subDays(8)]);
+        $h = DemandeHistorique::create(['tabdepot_id' => $retard->id, 'vers_statut' => 'service']);
+        \Illuminate\Support\Facades\DB::table('demande_historiques')->where('id', $h->id)->update(['created_at' => now()->subDays(20)]);
+
+        $this->assertSame(0, $recent->fresh()->joursALEtape());
+        $this->assertSame(8, $surveiller->fresh()->joursALEtape());
+        $this->assertSame(20, $retard->fresh()->joursALEtape());
+        $this->assertNull($clos->fresh()->joursALEtape());
+
+        $html = $this->actingAs($accueil)->get('/circuit/suivi')->assertOk()->getContent();
+        $this->assertStringContainsString("aujourd'hui", html_entity_decode($html, ENT_QUOTES));
+        $this->assertStringContainsString('badge-warning" title="À cette étape depuis 8 jours', $html);
+        $this->assertStringContainsString('badge-danger" title="À cette étape depuis 20 jours', $html);
+    }
+
+    public function test_the_notification_names_the_courrier_by_its_code(): void
+    {
+        $fatou = User::factory()->create(['role' => UserRole::Fatou]);
+        Orientation::create(['name' => 'Service Foncier']);
+        User::factory()->create(['role' => UserRole::User, 'role_kind' => 'chef_service', 'division_of' => 'Service Foncier', 'service' => 'Chef de Service — Service Foncier']);
+        $depot = $this->makeDepot();
+        $depot->update(['reference' => '042', 'statut_circuit' => 'fatou']);
+
+        $this->actingAs($fatou)->post("/circuit/{$depot->id}/decider", [
+            'remarque_maire' => 'RAS',
+            'destination_category' => 'service',
+            'destination_value' => 'Service Foncier',
+        ]);
+
+        $this->assertDatabaseHas('service_notifications', ['iddmd' => $depot->id, 'message' => 'Nouveau courrier vous a été orienté (Code : 042).']);
+    }
+
+    public function test_a_service_without_chef_de_service_is_shown_alone(): void
+    {
+        $depot = $this->makeDepot();
+        $depot->update(['statut_circuit' => 'service', 'destination_type' => 'service', 'service_assigne' => 'Service Foncier']);
+
+        $this->assertSame('Chez le Service Foncier', $depot->statutLabel());
     }
 
     public function test_the_chef_de_service_category_is_no_longer_offered_for_routing(): void
@@ -812,6 +936,7 @@ class CircuitWorkflowTest extends TestCase
     {
         $fatou = User::factory()->create(['role' => UserRole::Fatou]);
         Orientation::create(['name' => 'Etat Civil']);
+        User::factory()->create(['role' => UserRole::User, 'role_kind' => 'chef_service', 'division_of' => 'Etat Civil', 'service' => 'Chef de Service — Etat Civil']);
         $depot = $this->makeDepot();
         $depot->update(['statut_circuit' => 'fatou']);
 
@@ -1208,22 +1333,24 @@ class CircuitWorkflowTest extends TestCase
         $response->assertDontSee('html5-qrcode', false);
     }
 
-    public function test_cabinet_cannot_view_an_arbitrary_demandes_historique(): void
+    public function test_cabinet_can_follow_the_historique_of_a_courrier_but_a_service_cannot_see_another_one(): void
     {
         $cabinet = User::factory()->create(['role' => UserRole::Fatou]);
+        $autre = User::factory()->create(['role' => UserRole::User, 'service' => 'Service X']);
         $depot = $this->makeDepot();
 
-        $this->actingAs($cabinet)->get("/circuit/{$depot->id}/historique")->assertForbidden();
+        $this->actingAs($cabinet)->get("/circuit/{$depot->id}/historique")->assertOk()->assertSee('Retour au Cabinet');
+        $this->actingAs($autre)->get("/circuit/{$depot->id}/historique")->assertForbidden();
     }
 
-    public function test_fatou_index_paginates_a_envoyer_by_two_and_deja_annotees_by_five(): void
+    public function test_fatou_index_paginates_a_envoyer_by_two_and_deja_annotees_by_ten(): void
     {
         $cabinet = User::factory()->create(['role' => UserRole::Fatou]);
 
         for ($i = 0; $i < 3; $i++) {
             Tabdepot::create(['daterecp' => now()->format('Y-m-d'), 'statut_circuit' => 'fatou']);
         }
-        for ($i = 0; $i < 6; $i++) {
+        for ($i = 0; $i < 12; $i++) {
             Tabdepot::create(['daterecp' => now()->format('Y-m-d'), 'statut_circuit' => 'cloture', 'remarque_maire' => 'Vu par le Maire']);
         }
 
@@ -1231,7 +1358,7 @@ class CircuitWorkflowTest extends TestCase
 
         $response->assertOk();
         $response->assertViewHas('aEnvoyer', fn ($p) => $p->count() === 2 && $p->total() === 3);
-        $response->assertViewHas('dejaAnnotees', fn ($p) => $p->count() === 5 && $p->total() === 6);
+        $response->assertViewHas('dejaAnnotees', fn ($p) => $p->count() === 10 && $p->total() === 12);
     }
 
     public function test_fatou_deja_annotees_search_filters_by_code_objet_or_tel(): void

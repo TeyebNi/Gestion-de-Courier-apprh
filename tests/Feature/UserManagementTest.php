@@ -42,21 +42,37 @@ class UserManagementTest extends TestCase
             'password_confirmation' => 'motdepasse123',
             'role' => 'user',
             'role_kind' => 'maire_adjoint',
+            'ordre' => 1,
         ]);
 
         $response->assertRedirect(route('users.index'));
 
+        // Identifié par son poste (rang), pas par le nom de la personne.
         $newUser = User::where('email', 'lagdhaf@commune.mr')->firstOrFail();
-        $this->assertSame('Ould Mohamed Lagdhaf', $newUser->service);
+        $this->assertSame('1er Adjoint au Maire', $newUser->service);
         $this->assertTrue($newUser->isMaireAdjoint());
+    }
+
+    public function test_a_maire_adjoint_requires_a_rank(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+
+        $this->actingAs($admin)->post('/utilisateurs', [
+            'name' => 'Sans Rang',
+            'email' => 'sansrang@commune.mr',
+            'password' => 'motdepasse123',
+            'password_confirmation' => 'motdepasse123',
+            'role' => 'user',
+            'role_kind' => 'maire_adjoint',
+        ])->assertSessionHasErrors('ordre');
+
+        $this->assertDatabaseMissing('users', ['email' => 'sansrang@commune.mr']);
     }
 
     public function test_maire_adjoint_account_ignores_any_service_value_sent_by_the_client(): void
     {
-        // Chaque Adjoint au Maire a sa propre file (son propre nom comme
-        // "service") : le client ne choisit aucun nom de service, donc le
-        // serveur ne doit jamais faire confiance à un champ "service"
-        // arbitraire envoyé avec role_kind=maire_adjoint.
+        // L'identifiant de file d'un Adjoint est calculé par le serveur à
+        // partir de son rang : jamais un champ "service" arbitraire du client.
         $admin = User::factory()->create(['role' => UserRole::Admin]);
 
         $response = $this->actingAs($admin)->post('/utilisateurs', [
@@ -66,13 +82,75 @@ class UserManagementTest extends TestCase
             'password_confirmation' => 'motdepasse123',
             'role' => 'user',
             'role_kind' => 'maire_adjoint',
+            'ordre' => 3,
             'service' => 'Nom Inventé',
         ]);
 
         $response->assertRedirect(route('users.index'));
 
         $newUser = User::where('email', 'suspect@commune.mr')->firstOrFail();
-        $this->assertSame('Compte Suspect', $newUser->service);
+        $this->assertSame('3e Adjoint au Maire', $newUser->service);
+    }
+
+    public function test_replacing_the_person_keeps_the_post_and_its_courriers(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $adjoint = User::factory()->create(['role' => UserRole::User, 'role_kind' => 'maire_adjoint', 'name' => 'Ancien Adjoint', 'ordre' => 2, 'service' => '2e Adjoint au Maire']);
+        $courrier = \App\Models\Tabdepot::create(['daterecp' => '2026-11-30', 'statut_circuit' => 'service', 'destination_type' => 'maire_adjoint', 'service_assigne' => '2e Adjoint au Maire']);
+
+        // Nouvelle personne au même poste : on modifie le nom, rien d'autre.
+        $this->actingAs($admin)->put("/utilisateurs/{$adjoint->id}", [
+            'name' => 'Nouvel Adjoint',
+            'email' => 'nouvel@commune.mr',
+            'role' => 'user',
+            'role_kind' => 'maire_adjoint',
+            'ordre' => 2,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('2e Adjoint au Maire', $adjoint->fresh()->service);
+        $this->actingAs($adjoint->fresh())->get('/circuit/service')
+            ->assertViewHas('demandes', fn ($d) => $d->contains('id', $courrier->id));
+    }
+
+    public function test_changing_a_post_identifier_moves_its_courriers_and_notifications(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $conseiller = User::factory()->create(['role' => UserRole::User, 'role_kind' => 'conseiller', 'name' => 'Un Conseiller', 'role_title' => 'Conseiller juridque', 'service' => 'Conseiller juridque']);
+        $courrier = \App\Models\Tabdepot::create(['daterecp' => '2026-11-30', 'statut_circuit' => 'service', 'destination_type' => 'conseiller', 'service_assigne' => 'Conseiller juridque']);
+        \App\Models\ServiceNotification::create(['service' => 'Conseiller juridque', 'iddmd' => $courrier->id, 'message' => 'x']);
+
+        // Correction d'une faute dans le titre du poste.
+        $this->actingAs($admin)->put("/utilisateurs/{$conseiller->id}", [
+            'name' => 'Un Conseiller',
+            'email' => $conseiller->email,
+            'role' => 'user',
+            'role_kind' => 'conseiller',
+            'role_title' => 'Conseiller juridique',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('Conseiller juridique', $courrier->fresh()->service_assigne);
+        $this->assertDatabaseHas('service_notifications', ['service' => 'Conseiller juridique', 'iddmd' => $courrier->id]);
+        $this->actingAs($conseiller->fresh())->get('/circuit/service')
+            ->assertViewHas('demandes', fn ($d) => $d->contains('id', $courrier->id));
+    }
+
+    public function test_a_post_with_open_courriers_cannot_be_deleted_or_change_function(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $adjoint = User::factory()->create(['role' => UserRole::User, 'role_kind' => 'maire_adjoint', 'name' => 'Un Adjoint', 'ordre' => 1, 'service' => '1er Adjoint au Maire']);
+        \App\Models\Tabdepot::create(['daterecp' => '2026-11-30', 'statut_circuit' => 'service', 'destination_type' => 'maire_adjoint', 'service_assigne' => '1er Adjoint au Maire']);
+
+        $this->actingAs($admin)->delete("/utilisateurs/{$adjoint->id}")->assertSessionHas('error');
+        $this->assertNotNull($adjoint->fresh());
+
+        $this->actingAs($admin)->put("/utilisateurs/{$adjoint->id}", [
+            'name' => 'Un Adjoint',
+            'email' => $adjoint->email,
+            'role' => 'user',
+            'role_kind' => 'conseiller',
+            'role_title' => 'Conseiller X',
+        ])->assertSessionHasErrors('role_kind');
+        $this->assertSame('maire_adjoint', $adjoint->fresh()->role_kind);
     }
 
     public function test_users_index_offers_the_maire_adjoint_role_in_the_form(): void
@@ -126,69 +204,72 @@ class UserManagementTest extends TestCase
         $this->assertDatabaseMissing('users', ['email' => 'conseiller@commune.mr']);
     }
 
-    public function test_cannot_create_a_maire_adjoint_whose_name_collides_with_another_special_account(): void
+    public function test_two_maire_adjoints_with_the_same_name_are_allowed_since_the_post_identifies_them(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);
-        User::factory()->create(['role' => UserRole::User, 'role_kind' => 'maire_adjoint', 'name' => 'Sidi Mohamed', 'service' => 'Sidi Mohamed']);
+        User::factory()->create(['role' => UserRole::User, 'role_kind' => 'maire_adjoint', 'name' => 'Sidi Mohamed', 'ordre' => 1, 'service' => '1er Adjoint au Maire']);
 
-        $response = $this->actingAs($admin)->post('/utilisateurs', [
+        $this->actingAs($admin)->post('/utilisateurs', [
             'name' => 'Sidi Mohamed',
             'email' => 'autre@commune.mr',
             'password' => 'motdepasse123',
             'password_confirmation' => 'motdepasse123',
             'role' => 'user',
             'role_kind' => 'maire_adjoint',
-        ]);
+            'ordre' => 2,
+        ])->assertSessionHasNoErrors();
 
-        $response->assertSessionHasErrors('name');
-        $this->assertDatabaseMissing('users', ['email' => 'autre@commune.mr']);
+        $this->assertSame('2e Adjoint au Maire', User::where('email', 'autre@commune.mr')->value('service'));
     }
 
     public function test_cannot_create_a_special_account_whose_routing_key_collides_with_an_existing_orientation(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);
-        \App\Models\Orientation::create(['name' => 'Informatique']);
+        \App\Models\Orientation::create(['name' => 'Conseiller juridique']);
 
         $response = $this->actingAs($admin)->post('/utilisateurs', [
-            'name' => 'Informatique',
-            'email' => 'adjoint@commune.mr',
+            'name' => 'Un Conseiller',
+            'email' => 'conseiller@commune.mr',
             'password' => 'motdepasse123',
             'password_confirmation' => 'motdepasse123',
             'role' => 'user',
-            'role_kind' => 'maire_adjoint',
+            'role_kind' => 'conseiller',
+            'role_title' => 'Conseiller juridique',
         ]);
 
-        $response->assertSessionHasErrors('name');
-        $this->assertDatabaseMissing('users', ['email' => 'adjoint@commune.mr']);
+        $response->assertSessionHasErrors('role_title');
+        $this->assertDatabaseMissing('users', ['email' => 'conseiller@commune.mr']);
     }
 
     public function test_updating_an_account_to_a_colliding_routing_key_is_rejected(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);
-        User::factory()->create(['role' => UserRole::User, 'role_kind' => 'maire_adjoint', 'name' => 'Premier Adjoint', 'service' => 'Premier Adjoint']);
-        $target = User::factory()->create(['role' => UserRole::User, 'role_kind' => 'maire_adjoint', 'name' => 'Deuxieme Adjoint', 'service' => 'Deuxieme Adjoint']);
+        User::factory()->create(['role' => UserRole::User, 'role_kind' => 'conseiller', 'name' => 'Premier', 'role_title' => 'Conseiller A', 'service' => 'Conseiller A']);
+        $target = User::factory()->create(['role' => UserRole::User, 'role_kind' => 'conseiller', 'name' => 'Second', 'role_title' => 'Conseiller B', 'service' => 'Conseiller B']);
 
         $response = $this->actingAs($admin)->put("/utilisateurs/{$target->id}", [
-            'name' => 'Premier Adjoint',
+            'name' => 'Second',
             'email' => $target->email,
             'role' => 'user',
-            'role_kind' => 'maire_adjoint',
+            'role_kind' => 'conseiller',
+            'role_title' => 'Conseiller A',
         ]);
 
-        $response->assertSessionHasErrors('name');
-        $this->assertSame('Deuxieme Adjoint', $target->fresh()->service);
+        $response->assertSessionHasErrors('role_title');
+        $this->assertSame('Conseiller B', $target->fresh()->service);
     }
 
     public function test_updating_an_account_without_changing_its_own_routing_key_is_allowed(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);
-        $target = User::factory()->create(['role' => UserRole::User, 'role_kind' => 'maire_adjoint', 'name' => 'Un Adjoint', 'service' => 'Un Adjoint']);
+        $target = User::factory()->create(['role' => UserRole::User, 'role_kind' => 'maire_adjoint', 'name' => 'Un Adjoint', 'ordre' => 1, 'service' => '1er Adjoint au Maire']);
 
         $response = $this->actingAs($admin)->put("/utilisateurs/{$target->id}", [
             'name' => 'Un Adjoint',
             'email' => $target->email,
             'role' => 'user',
             'role_kind' => 'maire_adjoint',
+            'ordre' => 1,
         ]);
 
         $response->assertRedirect(route('users.index'));
@@ -242,7 +323,7 @@ class UserManagementTest extends TestCase
         $response->assertRedirect(route('users.index'));
 
         $newUser = User::where('email', 'chef-informatique@commune.mr')->firstOrFail();
-        $this->assertSame('Chef Informatique', $newUser->service);
+        $this->assertSame('Chef de Service — Informatique', $newUser->service);
         $this->assertSame('chef_service', $newUser->specialServiceKind());
         $this->assertSame('Informatique', $newUser->division_of);
     }
@@ -614,7 +695,7 @@ class UserManagementTest extends TestCase
         $response->assertDontSee('Autre Personne');
     }
 
-    public function test_cabinet_can_create_a_maire_adjoint_conseiller_and_division(): void
+    public function test_cabinet_can_create_a_maire_adjoint_and_a_conseiller(): void
     {
         $cabinet = User::factory()->create(['role' => UserRole::Fatou]);
         \App\Models\Orientation::create(['name' => 'Etat Civil']);
@@ -626,6 +707,7 @@ class UserManagementTest extends TestCase
             'password_confirmation' => 'motdepasse123',
             'role' => 'user',
             'role_kind' => 'maire_adjoint',
+            'ordre' => 1,
         ])->assertRedirect(route('users.index'));
 
         $this->actingAs($cabinet)->post('/utilisateurs', [
@@ -704,6 +786,7 @@ class UserManagementTest extends TestCase
             'password_confirmation' => 'motdepasse123',
             'role' => 'user',
             'role_kind' => 'maire_adjoint',
+            'ordre' => 1,
         ])->assertRedirect(route('users.index'));
 
         $this->assertDatabaseHas('users', ['email' => 'adjoint-cree@commune.mr']);

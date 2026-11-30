@@ -8,6 +8,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 
 class User extends Authenticatable
 {
@@ -129,6 +130,64 @@ class User extends Authenticatable
     public function ownsFile(?string $serviceAssigne): bool
     {
         return $serviceAssigne !== null && in_array($serviceAssigne, $this->fileKeys(), true);
+    }
+
+    /**
+     * Identifiant de file d'un poste « à la carte » : le POSTE, jamais le nom
+     * de la personne — l'application est faite pour durer, les titulaires
+     * changent. Remplacer une personne = modifier le compte (nom, email, mot
+     * de passe) : le poste, et donc ses courriers, restent.
+     * - Adjoint au Maire : son rang (« 1er Adjoint au Maire ») ;
+     * - Chef de Service : « Chef de Service — <service> » ;
+     * - Conseiller : le titre du poste.
+     */
+    public static function posteKey(string $kind, ?int $ordre, ?string $title, ?string $divisionOf): ?string
+    {
+        return match ($kind) {
+            'maire_adjoint' => $ordre ? Tabdepot::adjointLabel($ordre) : null,
+            'chef_service' => $divisionOf ? 'Chef de Service — ' . $divisionOf : null,
+            'conseiller' => $title,
+            default => null,
+        };
+    }
+
+    /**
+     * Courriers encore en cours dans la file propre de ce compte.
+     */
+    public function courriersEnCoursCount(): int
+    {
+        if (! $this->service) {
+            return 0;
+        }
+
+        return Tabdepot::where('service_assigne', $this->service)->where('statut_circuit', 'service')->count();
+    }
+
+    /**
+     * Le poste change d'identifiant (nouveau rang, titre corrigé...) : ses
+     * courriers et notifications suivent, au lieu de rester orphelins sous
+     * l'ancien identifiant.
+     */
+    public static function moveFile(string $oldKey, string $newKey, string $destinationType): void
+    {
+        if ($oldKey === $newKey) {
+            return;
+        }
+
+        DB::transaction(function () use ($oldKey, $newKey, $destinationType) {
+            Tabdepot::withTrashed()->where('service_assigne', $oldKey)->where('destination_type', $destinationType)
+                ->update(['service_assigne' => $newKey, 'updated_at' => DB::raw('updated_at')]);
+            ServiceNotification::where('service', $oldKey)->update(['service' => $newKey]);
+        });
+    }
+
+    /**
+     * Administrateur complet (ni Accueil, ni admin restreint) : seul habilité
+     * à modifier la liste des services et à supprimer définitivement.
+     */
+    public function isFullAdmin(): bool
+    {
+        return $this->canManageUsers() && $this->canAccessAllServices();
     }
 
     /**

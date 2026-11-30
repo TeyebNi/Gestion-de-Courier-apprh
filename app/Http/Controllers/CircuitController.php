@@ -88,11 +88,14 @@ class CircuitController extends Controller
 
         // Petite file d'attente courte, une carte détaillée par demande :
         // 2 par page pour rester lisible sans trop défiler.
-        $aEnvoyer = $this->fatouSearch(Tabdepot::where('statut_circuit', 'fatou'), $search)
+        $aEnvoyer = $this->fatouSearch(Tabdepot::with('dernierHistorique')->where('statut_circuit', 'fatou'), $search)
             ->orderByDesc('id')
             ->paginate(2, ['*'], 'a_envoyer_page')
             ->appends(['search' => $search, 'statut' => $statut]);
         $orientations = Orientation::orderBy('name')->get();
+        // Proposés mais non sélectionnables : services sans aucun compte pour
+        // recevoir le courrier (voir Orientation::namesWithDestinataire()).
+        $servicesSansDestinataire = $orientations->pluck('name')->diff(Orientation::namesWithDestinataire())->values();
 
         // Listes de routage SANS nom de personne : {value, label}, où value
         // est l'identifiant de file (colonne "service" du compte) et label ce
@@ -124,10 +127,10 @@ class CircuitController extends Controller
             ->filterByStatut($statut)
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
-            ->paginate(5, ['*'], 'annotees_page')
+            ->paginate(10, ['*'], 'annotees_page')
             ->appends(['search' => $search, 'statut' => $statut]);
 
-        return view('circuit.fatou', compact('aEnvoyer', 'orientations', 'peopleByKind', 'dejaAnnotees', 'search', 'statut'));
+        return view('circuit.fatou', compact('aEnvoyer', 'orientations', 'peopleByKind', 'servicesSansDestinataire', 'dejaAnnotees', 'search', 'statut'));
     }
 
     /**
@@ -238,9 +241,9 @@ class CircuitController extends Controller
         }
 
         if ($category !== null) {
-            // "service" (colonne) est l'identifiant de file de chaque compte à
-            // la carte : le propre nom de la personne pour Adjoint au Maire/
-            // Chef de Service, le titre du poste pour un Conseiller.
+            // "service" (colonne) est l'identifiant de file de chaque poste
+            // (voir User::posteKey()) : le rang pour un Adjoint au Maire, le
+            // titre du poste pour un Conseiller.
             $validValues = $category === 'service'
                 ? Orientation::pluck('name')
                 : User::where('role_kind', $category)->pluck('service');
@@ -248,6 +251,12 @@ class CircuitController extends Controller
             if (! $value || ! $validValues->contains($value)) {
                 $label = $category === 'service' ? 'un service' : 'une personne';
                 return back()->withErrors(['destination_value' => "Veuillez choisir {$label} valide."])->withInput();
+            }
+
+            // Un service sans aucun compte (ni Chef de Service, ni agent) :
+            // le courrier n'arriverait chez personne.
+            if ($category === 'service' && ! in_array($value, Orientation::namesWithDestinataire(), true)) {
+                return back()->withErrors(['destination_value' => "Le {$value} n'a encore aucun compte pour recevoir les courriers : créez d'abord son Chef de Service."])->withInput();
             }
         }
 
@@ -280,7 +289,7 @@ class CircuitController extends Controller
             ServiceNotification::create([
                 'service' => $destination,
                 'iddmd' => $tabdepot->id,
-                'message' => "Nouveau courrier vous a été affecté (Code courrier : {$tabdepot->id}).",
+                'message' => "Nouveau courrier vous a été orienté (Code : {$tabdepot->reference}).",
             ]);
         }
 
@@ -327,16 +336,16 @@ class CircuitController extends Controller
         $search = $request->search;
         $statut = $request->statut;
 
-        $demandes = $this->serviceQuery('service', $user, $search)
+        $demandes = $this->serviceQuery('service', $user, $search)->with('dernierHistorique')
             ->orderByDesc('id')
-            ->paginate(5, ['*'], 'demandes_page')
+            ->paginate(10, ['*'], 'demandes_page')
             ->appends(['search' => $search, 'statut' => $statut]);
 
         $demandesTraitees = $this->serviceQuery('cloture', $user, $search)
             ->when($statut, fn ($q) => $q->where('resolution_service', $statut))
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
-            ->paginate(5, ['*'], 'traitees_page')
+            ->paginate(10, ['*'], 'traitees_page')
             ->appends(['search' => $search, 'statut' => $statut]);
 
         return view('circuit.service', compact('demandes', 'demandesTraitees', 'search', 'statut'));
@@ -378,6 +387,48 @@ class CircuitController extends Controller
             fn ($d, $i) => [$i + 1, $d->reference, $d->objet, $d->nom, $d->tel, $d->origine, $d->statutLabel(), $d->remarque_maire, $d->updated_at->format('d/m/Y H:i')],
             'courriers_service'
         );
+    }
+
+    /**
+     * Destinataire : renvoyer au Cabinet un courrier qui ne le concerne pas
+     * (erreur d'orientation), avec le motif — seule façon de corriger un
+     * mauvais routage. Le Cabinet le retrouve dans sa file d'attente, avec le
+     * motif, et le réoriente.
+     */
+    public function returnToCabinet(Request $request, Tabdepot $tabdepot)
+    {
+        $user = auth()->user();
+
+        if (! $user->canAccessAllServices() && ! $user->ownsFile($tabdepot->service_assigne)) {
+            abort(403, "Ce courrier n'est pas assigné à votre service.");
+        }
+
+        if ($tabdepot->statut_circuit !== 'service') {
+            abort(403, "Ce courrier n'est pas en attente de traitement par un service.");
+        }
+
+        $request->validate([
+            'motif' => ['required', 'string', 'max:1000'],
+        ], [
+            'motif.required' => 'Indiquez pourquoi ce courrier ne vous concerne pas : le Cabinet en a besoin pour le réorienter.',
+        ]);
+
+        $quiRenvoie = $tabdepot->destinataireLabel();
+
+        ServiceNotification::where('iddmd', $tabdepot->id)
+            ->where('service', $tabdepot->service_assigne)
+            ->update(['is_read' => true]);
+
+        $tabdepot->update([
+            'statut_circuit' => 'fatou',
+            'service_assigne' => null,
+            'destination_type' => null,
+            'resolution_service' => null,
+        ]);
+
+        $this->logHistorique($tabdepot, 'service', 'fatou', 'Renvoyé au Cabinet par : ' . $quiRenvoie . ' — Motif : ' . $request->motif);
+
+        return back()->with('success', 'Le courrier a été renvoyé au Cabinet pour être réorienté.');
     }
 
     /**
@@ -465,10 +516,10 @@ class CircuitController extends Controller
         $statut = $request->statut;
 
         $demandes = $this->suiviQuery($search, $statut)
-            ->with('depotHistorique.user')
+            ->with(['depotHistorique.user', 'dernierHistorique'])
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
-            ->paginate(5)
+            ->paginate(10)
             ->withQueryString();
 
         // L'Accueil voit où se trouve chaque courrier, pas les annotations du Maire.
@@ -514,18 +565,20 @@ class CircuitController extends Controller
     }
 
     /**
-     * Accueil / Admin : détail + historique complet d'une demande.
+     * Détail + historique complet d'un courrier : Accueil / admin (Suivi), le
+     * Cabinet (qui l'a orienté et doit pouvoir suivre ce qu'il est devenu),
+     * et son destinataire.
      */
     public function historique(Tabdepot $tabdepot)
     {
         $user = auth()->user();
         $estSonPropreService = $user->ownsFile($tabdepot->service_assigne);
 
-        if (! $user->canAccessSuivi() && ! $estSonPropreService) {
+        if (! $user->canAccessSuivi() && ! $user->canAccessCabinet() && ! $estSonPropreService) {
             abort(403, "Vous n'avez pas accès à l'historique de ce courrier.");
         }
 
-        $historiques = $tabdepot->historiques()->with('user')->paginate(5);
+        $historiques = $tabdepot->historiques()->with('user')->paginate(10);
 
         return view('circuit.historique', compact('tabdepot', 'historiques'));
     }

@@ -14,7 +14,7 @@ class ServiceNotificationController extends Controller
         $notifications = ServiceNotification::query()
             ->when(! auth()->user()->canAccessAllServices(), fn ($q) => $q->whereIn('service', auth()->user()->fileKeys()))
             ->orderByDesc('created_at')
-            ->paginate(5);
+            ->paginate(10);
 
         // D'anciennes notifications (avant le circuit actuel) ont un iddmd
         // invalide (nom de type, vide, ou demande depuis supprimée) : ne

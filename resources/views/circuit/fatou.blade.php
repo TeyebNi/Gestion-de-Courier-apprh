@@ -28,6 +28,10 @@ document.addEventListener('DOMContentLoaded', function () {
 </script>
 @endif
 
+@if($errors->any())
+<div class="alert alert-danger">{{ $errors->first() }}</div>
+@endif
+
 <div class="row">
     <div class="col-md-12">
         <div class="card">
@@ -83,7 +87,16 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <p><strong>Code :</strong> {{ $d->reference ?: '—' }}</p>
                                 <p><strong>Objet :</strong> {{ $d->objet ?: '—' }}</p>
                                 <p><strong>Origine :</strong> @include('partials.origine-badge', ['demande' => $d])</p>
-                                <p><strong>Date de réception :</strong> {{ $d->daterecpFormatted() }}</p>
+                                <p><strong>Date de réception :</strong> {{ $d->daterecpFormatted() }} @include('partials.anciennete', ['demande' => $d])</p>
+                                @php
+                                    $renvoi = $d->historiques()->where('de_statut', 'service')->where('vers_statut', 'fatou')->first();
+                                @endphp
+                                @if($renvoi)
+                                <div class="alert alert-warning mb-0">
+                                    <strong>Courrier renvoyé, à réorienter</strong> ({{ $renvoi->created_at->format('d/m/Y H:i') }})<br>
+                                    {{ $renvoi->commentaire }}
+                                </div>
+                                @endif
                             </div>
                             <div class="col-md-4">
                                 <form action="{{ route('circuit.decider', $d) }}" method="post">
@@ -174,6 +187,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             <th>Annotations du Maire</th>
                             <th>Où se trouve le courrier ?</th>
                             <th>Dernière mise à jour</th>
+                            <th>Action</th>
                         </thead>
                         <tbody>
                             @forelse($dejaAnnotees as $d)
@@ -185,10 +199,11 @@ document.addEventListener('DOMContentLoaded', function () {
                                     <span class="badge {{ \App\Models\Tabdepot::circuitStepBadgeClass($d->statut_circuit) }}">{{ $d->statutLabel() }}</span>
                                 </td>
                                 <td>{{ $d->updated_at->format('d/m/Y H:i') }}</td>
+                                <td><a href="{{ route('circuit.historique', $d) }}" class="btn btn-info btn-sm" title="Voir l'historique complet"><i class="fas fa-history"></i> Historique</a></td>
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="5" class="text-center text-muted">Aucun courrier annoté pour le moment.</td>
+                                <td colspan="6" class="text-center text-muted">Aucun courrier annoté pour le moment.</td>
                             </tr>
                             @endforelse
                         </tbody>
@@ -208,6 +223,9 @@ document.addEventListener('DOMContentLoaded', function () {
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     var ORIENTATIONS = @json($orientations->pluck('name'));
+    // Services sans aucun compte pour recevoir le courrier : visibles mais
+    // non sélectionnables (le serveur les refuse aussi).
+    var SANS_DESTINATAIRE = @json($servicesSansDestinataire);
     var PEOPLE_BY_KIND = {
         maire_adjoint: @json($peopleByKind['maire_adjoint']),
         conseiller: @json($peopleByKind['conseiller']),
@@ -226,6 +244,10 @@ document.addEventListener('DOMContentLoaded', function () {
             var opt = document.createElement('option');
             opt.value = name;
             opt.textContent = name;
+            if (SANS_DESTINATAIRE.indexOf(name) !== -1) {
+                opt.disabled = true;
+                opt.textContent = name + ' (aucun compte — créez son Chef de Service)';
+            }
             select.appendChild(opt);
         });
     }
