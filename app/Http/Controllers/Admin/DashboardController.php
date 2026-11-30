@@ -205,7 +205,7 @@ class DashboardController extends Controller
         // (Tabdepot.service_assigne, renseigné par le Maire via decide()).
         $assignedQuery = Tabdepot::whereNotNull('service_assigne');
         if (!$isAdmin) {
-            $assignedQuery->where('service_assigne', $user->service);
+            $assignedQuery->whereIn('service_assigne', $user->fileKeys());
         }
         $totalDemandesAssignees = (clone $assignedQuery)->count();
 
@@ -237,7 +237,7 @@ class DashboardController extends Controller
             for ($i = 5; $i >= 0; $i--) {
                 $date = Carbon::now()->subMonths($i);
                 $months[] = $moisFr[$date->month - 1] . ' ' . $date->format('Y');
-                $monthCounts[] = Tabdepot::where('service_assigne', $user->service)
+                $monthCounts[] = Tabdepot::whereIn('service_assigne', $user->fileKeys())
                     ->whereYear('daterecp', $date->year)
                     ->whereMonth('daterecp', $date->month)
                     ->count();

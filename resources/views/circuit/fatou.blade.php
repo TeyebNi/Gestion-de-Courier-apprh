@@ -131,10 +131,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                     <div class="form-group" id="service_pick_wrap_{{ $d->id }}" style="display:none;">
                                         <label>Quel service ?</label>
                                         <select class="form-control service-pick" data-card="{{ $d->id }}"></select>
-                                    </div>
-                                    <div class="form-group" id="chef_pick_wrap_{{ $d->id }}" style="display:none;">
-                                        <label>Précisez</label>
-                                        <select class="form-control chef-pick" data-card="{{ $d->id }}"></select>
+                                        {{-- Pas de « Précisez » : le service est reçu par son Chef de Service. --}}
                                     </div>
                                     <div class="form-group" id="person_pick_wrap_{{ $d->id }}" style="display:none;">
                                         <label id="person_pick_label_{{ $d->id }}"></label>
@@ -211,7 +208,6 @@ document.addEventListener('DOMContentLoaded', function () {
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     var ORIENTATIONS = @json($orientations->pluck('name'));
-    var CHEF_SERVICE_BY_SERVICE = @json($chefServiceByService);
     var PEOPLE_BY_KIND = {
         maire_adjoint: @json($peopleByKind['maire_adjoint']),
         conseiller: @json($peopleByKind['conseiller']),
@@ -260,12 +256,10 @@ document.addEventListener('DOMContentLoaded', function () {
         var cardId = select.dataset.card;
         var category = select.value;
         var serviceWrap = document.getElementById('service_pick_wrap_' + cardId);
-        var chefWrap = document.getElementById('chef_pick_wrap_' + cardId);
         var personWrap = document.getElementById('person_pick_wrap_' + cardId);
         var externeWrap = document.getElementById('externe_pick_wrap_' + cardId);
 
         serviceWrap.style.display = 'none';
-        chefWrap.style.display = 'none';
         personWrap.style.display = 'none';
         externeWrap.style.display = 'none';
         // Un champ caché resté "required" bloquerait l'envoi du formulaire.
@@ -288,7 +282,7 @@ document.addEventListener('DOMContentLoaded', function () {
             populateSelect(servicePick, ORIENTATIONS, 'Sélectionner un service');
             if (preselectedService) { servicePick.value = preselectedService; }
             serviceWrap.style.display = '';
-            onServicePickChange(servicePick);
+            setFinal(cardId, 'service', servicePick.value);
         } else if (category === 'maire_adjoint' || category === 'conseiller') {
             var personPick = personWrap.querySelector('select');
             document.getElementById('person_pick_label_' + cardId).textContent = PERSON_LABELS[category];
@@ -318,51 +312,6 @@ document.addEventListener('DOMContentLoaded', function () {
         input.addEventListener('input', function () { setFinal(this.dataset.card, 'autre', this.value.trim()); });
     });
 
-    function onServicePickChange(select) {
-        var cardId = select.dataset.card;
-        var chefWrap = document.getElementById('chef_pick_wrap_' + cardId);
-
-        if (!select.value) {
-            chefWrap.style.display = 'none';
-            setFinal(cardId, 'service', '');
-            return;
-        }
-
-        // Le service lui-même (choix par défaut), ou son Chef de Service s'il
-        // en a un — sans nom de personne.
-        var chefPick = chefWrap.querySelector('select');
-        chefPick.innerHTML = '';
-        var serviceOpt = document.createElement('option');
-        serviceOpt.value = '__service__';
-        serviceOpt.dataset.category = 'service';
-        // Le nom enregistré porte déjà "Service" (ex: "Service Informatique").
-        serviceOpt.textContent = select.value;
-        chefPick.appendChild(serviceOpt);
-        var chef = CHEF_SERVICE_BY_SERVICE[select.value];
-        if (chef) {
-            var opt = document.createElement('option');
-            opt.value = chef;
-            opt.dataset.category = 'chef_service';
-            opt.textContent = 'Chef de Service — ' + select.value;
-            chefPick.appendChild(opt);
-        }
-        // Rien à préciser si le service n'a pas de Chef de Service.
-        chefWrap.style.display = chef ? '' : 'none';
-        onChefPickChange(chefPick);
-    }
-
-    function onChefPickChange(select) {
-        var cardId = select.dataset.card;
-        var servicePick = document.getElementById('service_pick_wrap_' + cardId).querySelector('select');
-        var category = select.options[select.selectedIndex] ? select.options[select.selectedIndex].dataset.category : 'service';
-
-        if (!category || category === 'service') {
-            setFinal(cardId, 'service', servicePick.value);
-        } else {
-            setFinal(cardId, category, select.value);
-        }
-    }
-
     document.querySelectorAll('.top-category').forEach(function (select) {
         select.addEventListener('change', function () { onTopCategoryChange(this, null); });
 
@@ -374,11 +323,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     document.querySelectorAll('.service-pick').forEach(function (select) {
-        select.addEventListener('change', function () { onServicePickChange(this); });
-    });
-
-    document.querySelectorAll('.chef-pick').forEach(function (select) {
-        select.addEventListener('change', function () { onChefPickChange(this); });
+        select.addEventListener('change', function () { setFinal(this.dataset.card, 'service', this.value); });
     });
 
     document.querySelectorAll('.person-pick').forEach(function (select) {

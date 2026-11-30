@@ -115,12 +115,6 @@ class CircuitController extends Controller
                 ->values(),
         ]);
 
-        // Chef de Service d'un service précis (un seul par service) : proposé
-        // sous ce service dans le menu en cascade.
-        $chefServiceByService = $orientations->mapWithKeys(
-            fn ($o) => [$o->name => User::where('role_kind', 'chef_service')->where('division_of', $o->name)->value('service')]
-        );
-
         // Le Cabinet n'a pas accès à Suivi (vue globale tous services) : ce
         // second tableau lui donne uniquement la trace de son propre travail
         // d'annotation, une fois la demande sortie de la file d'attente —
@@ -133,7 +127,7 @@ class CircuitController extends Controller
             ->paginate(5, ['*'], 'annotees_page')
             ->appends(['search' => $search, 'statut' => $statut]);
 
-        return view('circuit.fatou', compact('aEnvoyer', 'orientations', 'peopleByKind', 'chefServiceByService', 'dejaAnnotees', 'search', 'statut'));
+        return view('circuit.fatou', compact('aEnvoyer', 'orientations', 'peopleByKind', 'dejaAnnotees', 'search', 'statut'));
     }
 
     /**
@@ -187,7 +181,7 @@ class CircuitController extends Controller
 
         $request->validate([
             'remarque_maire' => ['required', 'string', 'max:2000'],
-            'destination_category' => ['nullable', Rule::in(['service', 'chef_service', 'maire_adjoint', 'conseiller', 'externe', 'autre'])],
+            'destination_category' => ['nullable', Rule::in(['service', 'maire_adjoint', 'conseiller', 'externe', 'autre'])],
             'destination_value' => ['nullable', 'string', 'max:255'],
         ], [
             'remarque_maire.required' => "Les annotations du Maire sont obligatoires.",
@@ -309,7 +303,7 @@ class CircuitController extends Controller
     private function serviceQuery(string $statutCircuit, $user, ?string $search)
     {
         return Tabdepot::where('statut_circuit', $statutCircuit)
-            ->when(! $user->canAccessAllServices(), fn ($q) => $q->where('service_assigne', $user->service))
+            ->when(! $user->canAccessAllServices(), fn ($q) => $q->whereIn('service_assigne', $user->fileKeys()))
             ->when($search, function ($q) use ($search) {
                 $q->where(function ($sub) use ($search) {
                     $sub->where('reference', 'like', "%{$search}%")
@@ -394,7 +388,7 @@ class CircuitController extends Controller
     {
         $user = auth()->user();
 
-        if (! $user->canAccessAllServices() && $tabdepot->service_assigne !== $user->service) {
+        if (! $user->canAccessAllServices() && ! $user->ownsFile($tabdepot->service_assigne)) {
             abort(403, "Ce courrier n'est pas assigné à votre service.");
         }
 
@@ -525,7 +519,7 @@ class CircuitController extends Controller
     public function historique(Tabdepot $tabdepot)
     {
         $user = auth()->user();
-        $estSonPropreService = $tabdepot->service_assigne && $tabdepot->service_assigne === $user->service;
+        $estSonPropreService = $user->ownsFile($tabdepot->service_assigne);
 
         if (! $user->canAccessSuivi() && ! $estSonPropreService) {
             abort(403, "Vous n'avez pas accès à l'historique de ce courrier.");

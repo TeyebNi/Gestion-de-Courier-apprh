@@ -110,6 +110,28 @@ class User extends Authenticatable
     }
 
     /**
+     * Files de courriers de ce compte (valeurs de Tabdepot.service_assigne) :
+     * la sienne propre, plus — pour un Chef de Service — celle du service
+     * qu'il dirige. Le Cabinet oriente vers « Service X » : c'est son Chef de
+     * Service qui le reçoit et le traite.
+     */
+    public function fileKeys(): array
+    {
+        return array_values(array_unique(array_filter([
+            $this->service,
+            $this->role_kind === 'chef_service' ? $this->division_of : null,
+        ])));
+    }
+
+    /**
+     * Ce courrier (par son service_assigne) est-il dans l'une des files de ce compte ?
+     */
+    public function ownsFile(?string $serviceAssigne): bool
+    {
+        return $serviceAssigne !== null && in_array($serviceAssigne, $this->fileKeys(), true);
+    }
+
+    /**
      * Annotations du Maire : instructions internes destinées à qui traite le
      * courrier, pas à l'Accueil (qui n'a besoin que de savoir où il se trouve,
      * pour renseigner le citoyen). Voient TOUTES les annotations : le Cabinet

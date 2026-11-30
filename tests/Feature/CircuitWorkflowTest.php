@@ -631,17 +631,50 @@ class CircuitWorkflowTest extends TestCase
         $this->assertSame('Chez le Chef de Service', $depot->statutLabel());
     }
 
-    public function test_cabinet_can_route_a_demande_to_the_chef_de_service_of_a_service(): void
+    public function test_a_courrier_sent_to_a_service_reaches_its_chef_de_service(): void
     {
         $fatou = User::factory()->create(['role' => UserRole::Fatou]);
-        Orientation::create(['name' => 'Informatique']);
-        User::factory()->create([
-            'role' => UserRole::User,
-            'role_kind' => 'chef_service',
-            'division_of' => 'Informatique',
-            'name' => 'Chef Informatique',
-            'service' => 'Chef Informatique',
-        ]);
+        Orientation::create(['name' => 'Service Informatique']);
+        Orientation::create(['name' => 'Service Technique']);
+        $chef = User::factory()->create(['role' => UserRole::User, 'role_kind' => 'chef_service', 'division_of' => 'Service Informatique', 'name' => 'Chef Informatique', 'service' => 'Chef Informatique']);
+        $autreChef = User::factory()->create(['role' => UserRole::User, 'role_kind' => 'chef_service', 'division_of' => 'Service Technique', 'name' => 'Chef Technique', 'service' => 'Chef Technique']);
+        $depot = $this->makeDepot();
+        $depot->update(['statut_circuit' => 'fatou', 'origine' => 'interne']);
+
+        // Le Cabinet choisit seulement le service.
+        $this->actingAs($fatou)->post("/circuit/{$depot->id}/decider", [
+            'remarque_maire' => 'À traiter',
+            'destination_category' => 'service',
+            'destination_value' => 'Service Informatique',
+        ])->assertSessionHasNoErrors();
+
+        $depot->refresh();
+        $this->assertSame('Service Informatique', $depot->service_assigne);
+        $this->assertSame('Chez le Service Informatique', $depot->statutLabel());
+
+        // Son Chef de Service le voit dans sa file, avec ses annotations et la notification…
+        $this->actingAs($chef)->get('/circuit/service')
+            ->assertViewHas('demandes', fn ($demandes) => $demandes->contains('id', $depot->id))
+            ->assertSee('À traiter');
+        $this->actingAs($chef)->get('/notifications')
+            ->assertViewHas('notifications', fn ($n) => $n->contains('iddmd', $depot->id));
+        $this->actingAs($chef)->get("/circuit/{$depot->id}/historique")->assertOk();
+
+        // …et peut le clôturer.
+        $this->actingAs($chef)->post("/circuit/{$depot->id}/cloturer", ['resolution' => 'traiter'])->assertSessionHasNoErrors();
+        $this->assertSame('cloture', $depot->fresh()->statut_circuit);
+
+        // Le Chef d'un autre service, non.
+        $this->actingAs($autreChef)->get('/circuit/service')
+            ->assertViewHas('demandesTraitees', fn ($demandes) => ! $demandes->contains('id', $depot->id));
+        $this->actingAs($autreChef)->get("/circuit/{$depot->id}/historique")->assertForbidden();
+    }
+
+    public function test_the_chef_de_service_category_is_no_longer_offered_for_routing(): void
+    {
+        $fatou = User::factory()->create(['role' => UserRole::Fatou]);
+        Orientation::create(['name' => 'Service Informatique']);
+        User::factory()->create(['role' => UserRole::User, 'role_kind' => 'chef_service', 'division_of' => 'Service Informatique', 'name' => 'Chef Informatique', 'service' => 'Chef Informatique']);
         $depot = $this->makeDepot();
         $depot->update(['statut_circuit' => 'fatou']);
 
@@ -649,13 +682,15 @@ class CircuitWorkflowTest extends TestCase
             'remarque_maire' => 'RAS',
             'destination_category' => 'chef_service',
             'destination_value' => 'Chef Informatique',
-        ])->assertRedirect();
+        ])->assertSessionHasErrors('destination_category');
+    }
 
-        $depot->refresh();
-        $this->assertSame('service', $depot->statut_circuit);
-        $this->assertSame('Chef Informatique', $depot->service_assigne);
-        $this->assertSame('chef_service', $depot->destination_type);
-        // Sans nom de personne : seulement le service dont il dépend.
+    public function test_an_old_courrier_routed_directly_to_a_chef_de_service_keeps_its_label(): void
+    {
+        User::factory()->create(['role' => UserRole::User, 'role_kind' => 'chef_service', 'division_of' => 'Service Informatique', 'name' => 'Chef Informatique', 'service' => 'Chef Informatique']);
+        $depot = $this->makeDepot();
+        $depot->update(['statut_circuit' => 'service', 'destination_type' => 'chef_service', 'service_assigne' => 'Chef Informatique']);
+
         $this->assertSame('Chez le Chef de Service — Service Informatique', $depot->statutLabel());
     }
 
@@ -693,24 +728,19 @@ class CircuitWorkflowTest extends TestCase
         $response->assertDontSee('Zaza');
     }
 
-    public function test_fatou_index_lists_the_chef_de_service_of_each_service_for_the_cascading_picker(): void
+    public function test_fatou_form_has_no_extra_precisez_step_after_choosing_a_service(): void
     {
         $fatou = User::factory()->create(['role' => UserRole::Fatou]);
-        Orientation::create(['name' => 'Informatique']);
-        User::factory()->create([
-            'role' => UserRole::User,
-            'role_kind' => 'chef_service',
-            'division_of' => 'Informatique',
-            'name' => 'Chef Informatique',
-            'service' => 'Chef Informatique',
-        ]);
+        Orientation::create(['name' => 'Service Informatique']);
+        User::factory()->create(['role' => UserRole::User, 'role_kind' => 'chef_service', 'division_of' => 'Service Informatique', 'name' => 'Chef Informatique', 'service' => 'Chef Informatique']);
+        $depot = $this->makeDepot();
+        $depot->update(['statut_circuit' => 'fatou', 'origine' => 'interne']);
 
         $response = $this->actingAs($fatou)->get('/circuit/fatou');
 
         $response->assertOk();
-        $response->assertViewHas('chefServiceByService', function ($map) {
-            return $map['Informatique'] === 'Chef Informatique';
-        });
+        $response->assertDontSee('Précisez');
+        $response->assertDontSee('Chef Informatique');
     }
 
     public function test_an_unknown_destination_category_is_rejected(): void

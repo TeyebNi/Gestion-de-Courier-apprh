@@ -12,7 +12,7 @@ class ServiceNotificationController extends Controller
         $userService = auth()->user()->service;
 
         $notifications = ServiceNotification::query()
-            ->when(! auth()->user()->canAccessAllServices(), fn ($q) => $q->where('service', $userService))
+            ->when(! auth()->user()->canAccessAllServices(), fn ($q) => $q->whereIn('service', auth()->user()->fileKeys()))
             ->orderByDesc('created_at')
             ->paginate(5);
 
@@ -28,7 +28,7 @@ class ServiceNotificationController extends Controller
 
     public function markRead(ServiceNotification $notification)
     {
-        if (! auth()->user()->canAccessAllServices() && $notification->service !== auth()->user()->service) {
+        if (! auth()->user()->canAccessAllServices() && ! auth()->user()->ownsFile($notification->service)) {
             abort(403);
         }
 

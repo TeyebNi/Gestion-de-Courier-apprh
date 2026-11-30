@@ -115,7 +115,7 @@ class TabdepotController extends Controller
     public function pieceJointe(Tabdepot $tabdepot)
     {
         $user = auth()->user();
-        $estSonPropreService = $tabdepot->service_assigne && $tabdepot->service_assigne === $user->service;
+        $estSonPropreService = $user->ownsFile($tabdepot->service_assigne);
 
         if (! $user->canAccessDepot() && ! $user->canAccessCabinet() && ! $estSonPropreService && ! $user->canAccessAllServices()) {
             abort(403, "Vous n'avez pas accès à cette pièce jointe.");

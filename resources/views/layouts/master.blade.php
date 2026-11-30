@@ -230,7 +230,7 @@
                             @php
                                 $notifBaseQuery = auth()->user()->canAccessAllServices()
                                     ? \App\Models\ServiceNotification::query()
-                                    : \App\Models\ServiceNotification::where('service', auth()->user()->service);
+                                    : \App\Models\ServiceNotification::whereIn('service', auth()->user()->fileKeys());
                                 $unreadNotifCount = (clone $notifBaseQuery)->where('is_read', false)->count();
                                 $recentNotifs = (clone $notifBaseQuery)->where('is_read', false)->orderByDesc('created_at')->limit(5)->get();
                             @endphp

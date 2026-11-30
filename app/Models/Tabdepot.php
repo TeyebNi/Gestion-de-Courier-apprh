@@ -65,7 +65,7 @@ class Tabdepot extends Model
     public function annotationsVisiblesPar(User $user): bool
     {
         return $user->canSeeAllAnnotations()
-            || ($this->service_assigne !== null && $this->service_assigne === $user->service);
+            || $user->ownsFile($this->service_assigne);
     }
 
     public function historiques()
