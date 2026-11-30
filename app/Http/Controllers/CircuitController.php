@@ -477,7 +477,10 @@ class CircuitController extends Controller
             ->paginate(5)
             ->withQueryString();
 
-        return view('circuit.suivi', compact('demandes', 'search', 'statut'));
+        // L'Accueil voit où se trouve chaque courrier, pas les annotations du Maire.
+        $voirAnnotations = auth()->user()->canSeeAllAnnotations();
+
+        return view('circuit.suivi', compact('demandes', 'search', 'statut', 'voirAnnotations'));
     }
 
     /**
@@ -498,10 +501,20 @@ class CircuitController extends Controller
             ->orderByDesc('id')
             ->get();
 
+        // Même règle qu'à l'écran : colonne des annotations absente pour l'Accueil.
+        if (auth()->user()->canSeeAllAnnotations()) {
+            return $this->streamCsv(
+                $demandes,
+                ['N°', 'Code', 'Objet', 'Nom', 'Téléphone', 'Origine', 'Où se trouve le courrier', 'Annotations du Maire', 'Enregistré par', 'Dernière mise à jour'],
+                fn ($d, $i) => [$i + 1, $d->reference, $d->objet, $d->nom, $d->tel, $d->origine, $d->statutLabel(), $d->remarque_maire, $d->agentAccueil(), $d->updated_at->format('d/m/Y H:i')],
+                'suivi_courriers'
+            );
+        }
+
         return $this->streamCsv(
             $demandes,
-            ['N°', 'Code', 'Objet', 'Nom', 'Téléphone', 'Origine', 'Où se trouve le courrier', 'Annotations du Maire', 'Enregistré par', 'Dernière mise à jour'],
-            fn ($d, $i) => [$i + 1, $d->reference, $d->objet, $d->nom, $d->tel, $d->origine, $d->statutLabel(), $d->remarque_maire, $d->agentAccueil(), $d->updated_at->format('d/m/Y H:i')],
+            ['N°', 'Code', 'Objet', 'Nom', 'Téléphone', 'Origine', 'Où se trouve le courrier', 'Enregistré par', 'Dernière mise à jour'],
+            fn ($d, $i) => [$i + 1, $d->reference, $d->objet, $d->nom, $d->tel, $d->origine, $d->statutLabel(), $d->agentAccueil(), $d->updated_at->format('d/m/Y H:i')],
             'suivi_courriers'
         );
     }

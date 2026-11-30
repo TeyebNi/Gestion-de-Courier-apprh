@@ -126,19 +126,54 @@ class CircuitWorkflowTest extends TestCase
         $response->assertDontSee('2026-08-15');
     }
 
-    public function test_suivi_shows_the_maires_remark(): void
+    public function test_accueil_never_sees_the_maires_annotations(): void
     {
         $accueil = User::factory()->create(['role' => UserRole::User]);
+        $fatou = User::factory()->create(['role' => UserRole::Fatou]);
+        \App\Models\Orientation::create(['name' => 'Service Technique']);
+        $depot = $this->makeDepot();
+        $depot->update(['statut_circuit' => 'fatou', 'origine' => 'interne']);
+
+        // Un « — » dans le texte ne doit rien laisser fuiter de l'historique.
+        $annotation = 'Refuser — dossier incomplet, voir avec le SG';
+        $this->actingAs($fatou)->post("/circuit/{$depot->id}/decider", [
+            'remarque_maire' => $annotation,
+            'destination_category' => 'service',
+            'destination_value' => 'Service Technique',
+        ]);
+
+        // Suivi : où se trouve le courrier, mais pas les annotations.
+        $this->actingAs($accueil)->get('/circuit/suivi')->assertOk()
+            ->assertSee('Chez le Service Technique')
+            ->assertDontSee('Annotations du Maire')
+            ->assertDontSee('dossier incomplet');
+
+        // Export Excel : pas de colonne Annotations.
+        $csv = $this->actingAs($accueil)->get('/circuit/suivi/export')->streamedContent();
+        $this->assertStringNotContainsString('Annotations du Maire', $csv);
+        $this->assertStringNotContainsString('dossier incomplet', $csv);
+
+        // Historique : la destination reste visible, pas le texte du Maire.
+        $this->actingAs($accueil)->get("/circuit/{$depot->id}/historique")->assertOk()
+            ->assertSee('Envoyée vers : Service Technique')
+            ->assertDontSee('dossier incomplet');
+    }
+
+    public function test_cabinet_admin_and_the_recipient_still_see_the_annotations(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $agent = User::factory()->create(['role' => UserRole::User, 'service' => 'Service Technique']);
         $depot = $this->makeDepot();
         $depot->update([
             'statut_circuit' => 'service',
+            'destination_type' => 'service',
+            'service_assigne' => 'Service Technique',
             'remarque_maire' => 'Dossier prioritaire, à traiter rapidement.',
         ]);
 
-        $response = $this->actingAs($accueil)->get('/circuit/suivi');
-
-        $response->assertOk();
-        $response->assertSee('Dossier prioritaire, à traiter rapidement.');
+        $this->actingAs($admin)->get('/circuit/suivi')->assertSee('Dossier prioritaire, à traiter rapidement.');
+        $this->actingAs($agent)->get("/circuit/{$depot->id}/historique")->assertSee('Dossier prioritaire, à traiter rapidement.');
+        $this->actingAs($agent)->get('/circuit/service')->assertSee('Dossier prioritaire, à traiter rapidement.');
     }
 
     public function test_fatou_form_preselects_service_for_an_internal_demande(): void
@@ -807,7 +842,7 @@ class CircuitWorkflowTest extends TestCase
         $this->assertSame('2026-01-01 08:00:00', $fresh->updated_at->format('Y-m-d H:i:s'));
     }
 
-    public function test_accueil_bell_shows_the_new_annotations_count(): void
+    public function test_accueil_bell_shows_the_count_of_courriers_moved_by_the_cabinet(): void
     {
         $accueil = User::factory()->create(['role' => UserRole::User]);
         $depot = $this->makeDepot();
@@ -816,7 +851,8 @@ class CircuitWorkflowTest extends TestCase
         $response = $this->actingAs($accueil)->get('/');
 
         $response->assertOk();
-        $response->assertSee("1 nouvelle(s) annotation(s) du Maire à consulter", false);
+        $response->assertSee('1 courrier(s) orienté(s) ou classé(s) par le Cabinet', false);
+        $response->assertDontSee('annotation(s) du Maire');
     }
 
     public function test_decide_requires_annotations(): void

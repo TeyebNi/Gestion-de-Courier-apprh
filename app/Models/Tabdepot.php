@@ -58,6 +58,16 @@ class Tabdepot extends Model
         };
     }
 
+    /**
+     * Annotations du Maire visibles par cet utilisateur : Cabinet, admin à
+     * accès complet, ou le destinataire même du courrier — jamais l'Accueil.
+     */
+    public function annotationsVisiblesPar(User $user): bool
+    {
+        return $user->canSeeAllAnnotations()
+            || ($this->service_assigne !== null && $this->service_assigne === $user->service);
+    }
+
     public function historiques()
     {
         return $this->hasMany(DemandeHistorique::class, 'tabdepot_id')->orderByDesc('created_at');

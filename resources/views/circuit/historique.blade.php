@@ -48,7 +48,11 @@ Historique du Courrier
                         <small class="text-muted d-block">Date de réception</small>
                         <strong>{{ $tabdepot->daterecpFormatted() }}</strong>
                     </div>
-                    @if($tabdepot->remarque_maire)
+                    @php
+                        // Accueil : où se trouve le courrier, pas ce qu'a annoté le Maire.
+                        $voirAnnotations = $tabdepot->annotationsVisiblesPar(auth()->user());
+                    @endphp
+                    @if($voirAnnotations && $tabdepot->remarque_maire)
                     <div class="col-md-8 mb-3">
                         <small class="text-muted d-block">Annotations du Maire</small>
                         <strong>{{ $tabdepot->remarque_maire }}</strong>
@@ -85,8 +89,9 @@ Historique du Courrier
                             @if($h->user)
                                 <span class="text-muted">(par {{ $h->user->name }})</span>
                             @endif
-                            @if($h->commentaire)
-                                <br><small class="text-muted">{{ $h->commentaire }}</small>
+                            @php($commentaire = $voirAnnotations ? $h->commentaire : $h->commentaireSansAnnotations())
+                            @if($commentaire)
+                                <br><small class="text-muted">{{ $commentaire }}</small>
                             @endif
                         </span>
                     </li>

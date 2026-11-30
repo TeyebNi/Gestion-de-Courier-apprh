@@ -41,7 +41,11 @@ Suivi des Courriers
                             <th>Origine</th>
                             <th>Objet</th>
                             <th>Où se trouve le courrier ?</th>
+                            {{-- Réservées au Cabinet / admin complet : l'Accueil n'a besoin
+                                 que de savoir où se trouve le courrier. --}}
+                            @if($voirAnnotations)
                             <th>Annotations du Maire</th>
+                            @endif
                             <th>Enregistré par</th>
                             <th>Dernière mise à jour</th>
                             <th>Action</th>
@@ -55,7 +59,9 @@ Suivi des Courriers
                                 <td>
                                     <span class="badge {{ \App\Models\Tabdepot::circuitStepBadgeClass($d->statut_circuit) }}">{{ $d->statutLabel() }}</span>
                                 </td>
+                                @if($voirAnnotations)
                                 <td class="text-truncate" style="max-width:220px;" title="{{ $d->remarque_maire }}">{{ $d->remarque_maire ?: '—' }}</td>
+                                @endif
                                 <td>{{ $d->agentAccueil() ?: '—' }}</td>
                                 <td>{{ $d->updated_at->format('d/m/Y H:i') }}</td>
                                 <td>
@@ -66,7 +72,7 @@ Suivi des Courriers
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="8" class="text-center text-muted">Aucun courrier engagé dans le circuit pour le moment.</td>
+                                <td colspan="{{ $voirAnnotations ? 8 : 7 }}" class="text-center text-muted">Aucun courrier engagé dans le circuit pour le moment.</td>
                             </tr>
                             @endforelse
                         </tbody>

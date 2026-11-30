@@ -110,6 +110,18 @@ class User extends Authenticatable
     }
 
     /**
+     * Annotations du Maire : instructions internes destinées à qui traite le
+     * courrier, pas à l'Accueil (qui n'a besoin que de savoir où il se trouve,
+     * pour renseigner le citoyen). Voient TOUTES les annotations : le Cabinet
+     * (qui les saisit) et un admin à accès complet. Le destinataire voit
+     * celles de ses propres courriers (Tabdepot::annotationsVisiblesPar()).
+     */
+    public function canSeeAllAnnotations(): bool
+    {
+        return $this->canAccessCabinet() || $this->canAccessAllServices();
+    }
+
+    /**
      * Whether this admin can access "Les Utilisateurs" (user account management).
      * Lets a specific admin (ex: le compte Accueil) keep the rest of the admin
      * rights (Orientation, Types de demande...) without seeing/managing accounts.

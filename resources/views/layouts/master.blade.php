@@ -206,10 +206,12 @@
                                             <div>{{ $accueilPendingCount }} courrier(s) à transmettre au Cabinet</div>
                                         </a>
                                         <div class="dropdown-divider"></div>
+                                        {{-- Ce qui compte pour l'Accueil : un courrier a avancé
+                                             (orienté ou classé par le Cabinet), pas le texte des annotations. --}}
                                         @if($nouvellesAnnotationsCount > 0)
                                         <a class="dropdown-item" href="{{ route('circuit.suivi') }}" style="white-space:normal;">
-                                            <span class="badge badge-warning">Annotations</span>
-                                            <div>{{ $nouvellesAnnotationsCount }} nouvelle(s) annotation(s) du Maire à consulter</div>
+                                            <span class="badge badge-warning">Suivi</span>
+                                            <div>{{ $nouvellesAnnotationsCount }} courrier(s) orienté(s) ou classé(s) par le Cabinet</div>
                                         </a>
                                         <div class="dropdown-divider"></div>
                                         @endif
