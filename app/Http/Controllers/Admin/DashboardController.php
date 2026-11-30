@@ -14,26 +14,27 @@ class DashboardController extends Controller
     /**
      * Répartition des demandes assignées, pour les cartes "Demandes par
      * Service" : service_assigne contient soit le nom d'un service, soit le
-     * nom propre d'une personne (Adjoint au Maire/Division/Chef de Service/
-     * Conseiller). Les regrouper telles quelles donnerait une carte par
-     * personne, noyée parmi les services. On regroupe donc chaque Division
-     * et chaque Chef de Service dans le service dont ils dépendent — sans y
-     * mélanger l'Adjoint au Maire/le Conseiller, qui ont chacun leur propre
-     * détail précis, personne par personne, dans leur propre section.
+     * identifiant d'un Adjoint au Maire/Chef de Service/Conseiller. Chaque
+     * Chef de Service est regroupé dans le service dont il dépend ; les
+     * Adjoints au Maire (par rang, sans nom) et les Conseillers (par titre)
+     * ont leur propre section. Les courriers transmis hors circuit (autorité
+     * externe, "Autre") ne sont la charge d'aucun service : ignorés ici.
      */
     private function workloadChartData($assignedQuery): array
     {
-        // Clé sur "service" (l'identifiant de file réellement stocké dans
-        // Tabdepot.service_assigne) et non "name", car pour une Division ce
-        // sont deux choses différentes (nom de la division vs. son titulaire).
-        $nestedParents = User::whereIn('role_kind', User::serviceNestedRoleKinds())->pluck('division_of', 'service');
+        $chefParents = User::where('role_kind', 'chef_service')->pluck('division_of', 'service');
+        $adjointRanks = User::where('role_kind', 'maire_adjoint')->pluck('ordre', 'service');
 
         $serviceCountsMap = [];
         $maireAdjointCountsMap = [];
         $conseillerCountsMap = [];
         foreach ($assignedQuery->get(['service_assigne', 'destination_type']) as $d) {
+            if (in_array($d->destination_type, ['externe', 'autre'], true)) {
+                continue;
+            }
             if ($d->destination_type === 'maire_adjoint') {
-                $maireAdjointCountsMap[$d->service_assigne] = ($maireAdjointCountsMap[$d->service_assigne] ?? 0) + 1;
+                $key = Tabdepot::adjointLabel($adjointRanks[$d->service_assigne] ?? null);
+                $maireAdjointCountsMap[$key] = ($maireAdjointCountsMap[$key] ?? 0) + 1;
                 continue;
             }
             if ($d->destination_type === 'conseiller') {
@@ -41,7 +42,7 @@ class DashboardController extends Controller
                 continue;
             }
             $label = match ($d->destination_type) {
-                'division', 'chef_service' => $nestedParents[$d->service_assigne] ?? $d->service_assigne,
+                'chef_service' => $chefParents[$d->service_assigne] ?? $d->service_assigne,
                 default => $d->service_assigne,
             };
             $serviceCountsMap[$label] = ($serviceCountsMap[$label] ?? 0) + 1;
@@ -95,7 +96,7 @@ class DashboardController extends Controller
         }
         $stageCountsMap = $orderedStageCountsMap;
 
-        $clotureLabels = ['traiter' => 'Traitées', 'classer' => 'Classées', 'convoquer' => 'Convoquées'];
+        $clotureLabels = ['traiter' => 'Traitées', 'classer' => 'Classées', 'convoquer' => 'Convoquées', 'transmettre' => 'Transmises (hors circuit)'];
         $clotureCountsMap = [];
         foreach (Tabdepot::where('statut_circuit', 'cloture')
             ->selectRaw('resolution_service, count(*) as c')

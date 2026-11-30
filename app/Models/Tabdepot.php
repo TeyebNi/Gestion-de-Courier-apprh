@@ -11,8 +11,8 @@ class Tabdepot extends Model
      use HasFactory, SoftDeletes;
     protected $table ='tabdepot';
     protected $fillable = [
-        'objet', 'reference', 'origine', 'origine_detail', 'type_expediteur', 'piece_jointe', 'nom', 'nni', 'tel','adresse', 'daterecp',
-        'statut_circuit', 'decision_maire', 'remarque_maire', 'service_assigne', 'destination_type', 'resolution_service', 'vue_accueil'];
+        'objet', 'reference', 'origine', 'origine_detail', 'piece_jointe', 'nom', 'nni', 'tel', 'daterecp',
+        'statut_circuit', 'remarque_maire', 'service_assigne', 'destination_type', 'resolution_service', 'vue_accueil'];
     protected $hidden=['created_at' ,'updated_at'];
 
     protected function casts(): array
@@ -25,7 +25,7 @@ class Tabdepot extends Model
     /**
      * Filtre par statut réutilisé partout où un tri par étape du circuit est
      * proposé (Gestion des Demandes, Suivi des Demandes) : "service" regroupe
-     * service/division/chef de service (routage vers un département), par
+     * service/chef de service (routage vers un département), par
      * opposition à Adjoint au Maire/Conseiller (routage vers une personne).
      * Les trois catégories incluent aussi bien les courriers encore en cours
      * (statut_circuit "service") que déjà clôturés pour cette même catégorie
@@ -44,7 +44,7 @@ class Tabdepot extends Model
         // courrier y est encore (vieilles données sans ce champ) — une fois
         // clôturé sans avoir jamais été routé (Cabinet "classer directement"),
         // ce NULL ne doit pas le faire apparaître comme "chez un service".
-        $serviceDestinationTypes = ['service', 'division', 'chef_service'];
+        $serviceDestinationTypes = ['service', 'chef_service'];
 
         return match ($statut) {
             'service' => $query->where(fn ($q) => $q
@@ -52,6 +52,8 @@ class Tabdepot extends Model
                     ->where(fn ($qqq) => $qqq->whereNull('destination_type')->orWhereIn('destination_type', $serviceDestinationTypes)))
                 ->orWhere(fn ($qq) => $qq->where('statut_circuit', 'cloture')->whereIn('destination_type', $serviceDestinationTypes))),
             'maire_adjoint', 'conseiller' => $query->where(fn ($q) => $q->whereIn('statut_circuit', ['service', 'cloture'])->where('destination_type', $statut)),
+            // Transmis hors circuit : autorité externe ou "Autre" destinataire.
+            'externe' => $query->whereIn('destination_type', ['externe', 'autre']),
             default => $query->where('statut_circuit', $statut),
         };
     }
@@ -99,90 +101,98 @@ class Tabdepot extends Model
     }
 
     /**
-     * Préfixe (avec article) pour chaque catégorie de destination individuelle
-     * — la grammaire du français diffère par genre, donc pas de règle générique.
-     * Complété par ": {nom de la personne}", comme "Chez le service : X".
+     * Rang protocolaire en toutes lettres courtes : 1 → "1er", 2 → "2e".
      */
-    private const DESTINATION_PREFIXES = [
-        'maire_adjoint' => "Chez l'Adjoint au Maire",
-        'division' => 'Chez la Division',
-        'chef_service' => 'Chez le Chef de Service',
-        'conseiller' => 'Chez le Conseiller',
-    ];
+    public static function rangLabel(int $ordre): string
+    {
+        return $ordre === 1 ? '1er' : $ordre . 'e';
+    }
 
     /**
-     * Variante "par ..." des mêmes préfixes, utilisée une fois la demande
-     * clôturée pour préciser qui l'a traitée (au lieu de "chez qui" elle se trouve).
+     * Libellé d'un Adjoint au Maire sans son nom : par son rang
+     * ("1er Adjoint au Maire"), ou générique s'il n'a pas de rang.
      */
-    private const CLOTURE_PAR_PREFIXES = [
-        'maire_adjoint' => "par l'Adjoint au Maire",
-        'division' => 'par la Division',
-        'chef_service' => 'par le Chef de Service',
-        'conseiller' => 'par le Conseiller',
-    ];
-
-    public function statutLabel(): string
+    public static function adjointLabel(?int $ordre): string
     {
-        // Titulaire (Division/Conseiller) et service parent (Division/Chef de
-        // Service) : une seule requête chacun, même s'ils servent dans
-        // plusieurs branches ci-dessous.
-        $titulaire = $this->titulaireActuel();
-        $parent = $this->serviceParent();
-        $precisions = ($titulaire ? ' (' . $titulaire . ')' : '') . ($parent ? ' — Service : ' . $parent : '');
+        return $ordre ? self::rangLabel($ordre) . ' Adjoint au Maire' : 'Adjoint au Maire';
+    }
 
-        return match ($this->statut_circuit) {
-            'accueil' => 'À l\'accueil',
-            'fatou' => 'Chez le Cabinet de Maire',
-            'maire' => 'Chez le Maire',
-            'service' => (self::DESTINATION_PREFIXES[$this->destination_type] ?? 'Chez le service')
-                . ' : ' . ($this->service_assigne ?? '—')
-                . $precisions,
-            'cloture' => 'Clôturée (' . ($this->resolutionLabel() ?: 'traitée par le service') . ')'
-                . ($this->service_assigne
-                    ? ' — ' . (self::CLOTURE_PAR_PREFIXES[$this->destination_type] ?? 'par le service') . ' : ' . $this->service_assigne
-                        . $precisions
-                    : ''),
-            default => $this->statut_circuit ?? 'À l\'accueil',
+    /**
+     * Destinataire affiché du courrier, SANS nom de personne (Accueil, Suivi,
+     * Cabinet, historique...) : rang pour un Adjoint au Maire, titre du poste
+     * pour un Conseiller, service pour un Chef de Service. Renvoie
+     * [article, libellé] pour que l'appelant puisse composer "Chez le ...",
+     * "par l'..." ou l'afficher seul.
+     */
+    private function destinataireParts(): array
+    {
+        $value = $this->service_assigne ?? '—';
+
+        if (in_array($this->destination_type, ['maire_adjoint', 'chef_service'], true)) {
+            $holder = User::where('role_kind', $this->destination_type)
+                ->where('service', $this->service_assigne)
+                ->first(['ordre', 'division_of']);
+        }
+        $parent = isset($holder) && $holder?->division_of ? ' — ' . self::serviceName($holder->division_of) : '';
+
+        return match ($this->destination_type) {
+            'maire_adjoint' => ($holder?->ordre ?? null)
+                ? ['le ', self::adjointLabel($holder->ordre)]
+                : ["l'", 'Adjoint au Maire'],
+            'chef_service' => ['le ', 'Chef de Service' . $parent],
+            'conseiller' => ['le ', stripos($value, 'conseiller') === 0 ? $value : 'Conseiller : ' . $value],
+            'externe' => ["l'", 'Autorité externe : ' . $value],
+            'autre' => ['', $value],
+            default => ['le ', self::serviceName($value)],
         };
     }
 
     /**
-     * Nom du titulaire actuel d'une Division ou d'un poste de Conseiller —
-     * ces deux rôles routent par titre de poste (ex: "Guichet Unique"), pas
-     * par nom de personne, donc le titre seul ne dit pas qui traite le
-     * courrier. Affiché en complément partout où le statut est montré
-     * (Accueil, Suivi, Cabinet...). L'Adjoint au Maire et le Chef de Service
-     * n'en ont pas besoin : leur file est déjà identifiée par leur propre nom.
+     * Nom complet d'un service : les noms enregistrés commencent déjà par
+     * "Service" (ex: "Service Informatique") ; un ancien nom qui ne le porte
+     * pas encore est préfixé pour rester lisible ("Service Etat Civil").
      */
-    public function titulaireActuel(): ?string
+    public static function serviceName(string $name): string
     {
-        if (! in_array($this->destination_type, ['division', 'conseiller'], true) || ! $this->service_assigne) {
-            return null;
-        }
-
-        return User::where('role_kind', $this->destination_type)
-            ->where('service', $this->service_assigne)
-            ->value('name');
+        return stripos($name, 'service') === 0 ? $name : 'Service ' . $name;
     }
 
     /**
-     * Service (département) dont dépend une Division ou un Chef de Service :
-     * contrairement à un service "racine", les deux routent vers un
-     * sous-ensemble d'un département précis (division_of), que le libellé de
-     * statut doit préciser — pour qu'un filtre "Chez un service" regroupant
-     * tout le monde (service/Division/Chef de Service) reste lisible : on
-     * sait aussi bien de qui il s'agit que de quel service il dépend.
-     * L'Adjoint au Maire et le Conseiller n'en ont pas besoin, transversaux.
+     * Destinataire seul, sans article (ex: "1er Adjoint au Maire",
+     * "Service Etat Civil") — pour l'historique et le détail du courrier.
      */
-    public function serviceParent(): ?string
+    public function destinataireLabel(): ?string
     {
-        if (! in_array($this->destination_type, ['division', 'chef_service'], true) || ! $this->service_assigne) {
-            return null;
-        }
+        return $this->service_assigne ? $this->destinataireParts()[1] : null;
+    }
 
-        return User::where('role_kind', $this->destination_type)
-            ->where('service', $this->service_assigne)
-            ->value('division_of');
+    /**
+     * Autorités hors commune proposées au Cabinet quand le Maire transmet un
+     * courrier à l'extérieur. "Autre" (dans le formulaire) permet d'en saisir
+     * librement une autre (ministère, établissement public...).
+     */
+    public const AUTORITES_EXTERNES = [
+        'Hakem (Préfet)',
+        'Wali (Gouverneur)',
+    ];
+
+    public function statutLabel(): string
+    {
+        // Aucun nom de personne ici : voir destinataireParts().
+        $who = fn () => implode('', $this->destinataireParts());
+
+        return match ($this->statut_circuit) {
+            'accueil' => 'À l\'accueil',
+            'fatou' => 'Chez le Cabinet de Maire',
+            'service' => 'Chez ' . $who(),
+            'cloture' => 'Clôturée (' . ($this->resolutionLabel() ?: 'traitée par le service') . ')'
+                . ($this->service_assigne
+                    ? (in_array($this->destination_type, ['externe', 'autre'], true)
+                        ? ' — à ' . ($this->destination_type === 'autre' ? ': ' : '') . $who()
+                        : ' — par ' . $who())
+                    : ''),
+            default => $this->statut_circuit ?? 'À l\'accueil',
+        };
     }
 
     /**
@@ -195,20 +205,20 @@ class Tabdepot extends Model
             'traiter' => 'Traitée',
             'classer' => 'Classée',
             'convoquer' => 'Convoquée',
+            'transmettre' => 'Transmise',
             default => null,
         };
     }
 
     /**
      * Libellé court d'une étape du circuit, pour l'affichage de l'historique
-     * des transferts (ex: "Fatou → Maire" doit s'afficher "Cabinet → Maire").
+     * des transferts (ex: "fatou" s'affiche "Cabinet de Maire").
      */
     public static function circuitStepLabel(?string $step): string
     {
         return match ($step) {
             'accueil' => 'Accueil',
             'fatou' => 'Cabinet de Maire',
-            'maire' => 'Maire',
             'service' => 'Service',
             'cloture' => 'Clôturée',
             default => $step ? ucfirst($step) : '',
@@ -223,7 +233,6 @@ class Tabdepot extends Model
     {
         return match ($step) {
             'fatou' => 'badge-info',
-            'maire' => 'badge-warning',
             'service' => 'badge-primary',
             'cloture' => 'badge-success',
             default => 'badge-secondary',

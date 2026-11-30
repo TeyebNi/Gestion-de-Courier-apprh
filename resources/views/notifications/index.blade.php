@@ -12,7 +12,7 @@ Notifications
                 <p class="category">
                     Notifications
                     @if($userService)
-                        — Service : <strong>{{ $userService }}</strong>
+                        — <strong>{{ $userService }}</strong>
                     @elseif(auth()->user()->canAccessAllServices())
                         — <strong>Tous les services</strong>
                     @else

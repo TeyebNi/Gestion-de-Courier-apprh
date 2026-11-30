@@ -144,31 +144,6 @@ class UserManagementTest extends TestCase
         $this->assertDatabaseMissing('users', ['email' => 'autre@commune.mr']);
     }
 
-    public function test_cannot_create_a_division_whose_title_collides_with_another_services_division(): void
-    {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
-        \App\Models\Orientation::create(['name' => 'Etat Civil']);
-        \App\Models\Orientation::create(['name' => 'Urbanisme']);
-        User::factory()->create(['role' => UserRole::User, 'role_kind' => 'division', 'division_of' => 'Etat Civil', 'role_title' => 'Guichet Unique', 'service' => 'Guichet Unique']);
-
-        // Même titre "Guichet Unique", mais sous un AUTRE service : le
-        // routage ("service") étant une valeur globale, la collision existe
-        // quand même et doit être bloquée.
-        $response = $this->actingAs($admin)->post('/utilisateurs', [
-            'name' => 'Autre Titulaire',
-            'email' => 'division2@commune.mr',
-            'password' => 'motdepasse123',
-            'password_confirmation' => 'motdepasse123',
-            'role' => 'user',
-            'role_kind' => 'division',
-            'division_of' => 'Urbanisme',
-            'role_title' => 'Guichet Unique',
-        ]);
-
-        $response->assertSessionHasErrors('role_title');
-        $this->assertDatabaseMissing('users', ['email' => 'division2@commune.mr']);
-    }
-
     public function test_cannot_create_a_special_account_whose_routing_key_collides_with_an_existing_orientation(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);
@@ -220,79 +195,33 @@ class UserManagementTest extends TestCase
         $response->assertSessionDoesntHaveErrors();
     }
 
-    public function test_admin_can_create_a_division_account_under_a_service(): void
-    {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
-        \App\Models\Orientation::create(['name' => 'Etat Civil']);
-
-        $response = $this->actingAs($admin)->post('/utilisateurs', [
-            'name' => 'Chef Division',
-            'email' => 'division@commune.mr',
-            'password' => 'motdepasse123',
-            'password_confirmation' => 'motdepasse123',
-            'role' => 'user',
-            'role_kind' => 'division',
-            'division_of' => 'Etat Civil',
-            'role_title' => 'Guichet Unique',
-        ]);
-
-        $response->assertRedirect(route('users.index'));
-
-        $newUser = User::where('email', 'division@commune.mr')->firstOrFail();
-        // "service" (l'identifiant de file) est le nom de la Division elle-même,
-        // pas celui de la personne qui l'occupe : un changement de titulaire
-        // ne doit rien changer au routage.
-        $this->assertSame('Guichet Unique', $newUser->service);
-        $this->assertSame('Guichet Unique', $newUser->role_title);
-        $this->assertSame('division', $newUser->specialServiceKind());
-        $this->assertSame('Etat Civil', $newUser->division_of);
-    }
-
-    public function test_cannot_create_a_division_account_without_naming_the_division(): void
-    {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
-        \App\Models\Orientation::create(['name' => 'Etat Civil']);
-
-        $response = $this->actingAs($admin)->post('/utilisateurs', [
-            'name' => 'Chef Division',
-            'email' => 'division@commune.mr',
-            'password' => 'motdepasse123',
-            'password_confirmation' => 'motdepasse123',
-            'role' => 'user',
-            'role_kind' => 'division',
-            'division_of' => 'Etat Civil',
-        ]);
-
-        $response->assertSessionHasErrors('role_title');
-        $this->assertDatabaseMissing('users', ['email' => 'division@commune.mr']);
-    }
-
-    public function test_cannot_create_a_division_account_without_choosing_its_parent_service(): void
+    public function test_cannot_create_a_chef_de_service_without_choosing_its_service(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);
 
         $response = $this->actingAs($admin)->post('/utilisateurs', [
-            'name' => 'Chef Division',
-            'email' => 'division@commune.mr',
+            'name' => 'Un Chef',
+            'email' => 'chef@commune.mr',
             'password' => 'motdepasse123',
             'password_confirmation' => 'motdepasse123',
             'role' => 'user',
-            'role_kind' => 'division',
+            'role_kind' => 'chef_service',
         ]);
 
         $response->assertSessionHasErrors('division_of');
-        $this->assertDatabaseMissing('users', ['email' => 'division@commune.mr']);
+        $this->assertDatabaseMissing('users', ['email' => 'chef@commune.mr']);
     }
 
-    public function test_users_index_offers_the_division_and_conseiller_roles_in_the_form(): void
+    public function test_users_index_offers_the_chef_de_service_and_conseiller_roles_but_not_division(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);
 
         $response = $this->actingAs($admin)->get('/utilisateurs');
 
         $response->assertOk();
-        $response->assertSee('Division');
-        $response->assertSee('Conseiller');
+        $response->assertSee('data-kind="chef_service"', false);
+        $response->assertSee('data-kind="conseiller"', false);
+        $response->assertDontSee('data-kind="division"', false);
     }
 
     public function test_admin_can_create_a_chef_de_service_account_under_a_service(): void
@@ -709,20 +638,8 @@ class UserManagementTest extends TestCase
             'role_title' => 'Conseiller juridique',
         ])->assertRedirect(route('users.index'));
 
-        $this->actingAs($cabinet)->post('/utilisateurs', [
-            'name' => 'Titulaire Division',
-            'email' => 'division@commune.mr',
-            'password' => 'motdepasse123',
-            'password_confirmation' => 'motdepasse123',
-            'role' => 'user',
-            'role_kind' => 'division',
-            'division_of' => 'Etat Civil',
-            'role_title' => 'Guichet Unique',
-        ])->assertRedirect(route('users.index'));
-
         $this->assertDatabaseHas('users', ['email' => 'adjoint@commune.mr', 'role_kind' => 'maire_adjoint']);
         $this->assertDatabaseHas('users', ['email' => 'conseiller@commune.mr', 'role_kind' => 'conseiller']);
-        $this->assertDatabaseHas('users', ['email' => 'division@commune.mr', 'role_kind' => 'division']);
     }
 
     public function test_cabinet_cannot_create_an_admin_a_cabinet_or_a_plain_service_account(): void
@@ -836,25 +753,46 @@ class UserManagementTest extends TestCase
         ])->assertSessionDoesntHaveErrors()->assertRedirect(route('users.index'));
     }
 
-    public function test_two_divisions_cannot_have_the_same_name(): void
+    public function test_a_division_account_can_no_longer_be_created_by_the_cabinet_or_an_admin(): void
+    {
+        \App\Models\Orientation::create(['name' => 'Etat Civil']);
+
+        foreach ([UserRole::Fatou, UserRole::Admin] as $i => $role) {
+            $actor = User::factory()->create(['role' => $role]);
+
+            // Refusé (403 pour le Cabinet, erreur de validation pour l'admin) :
+            // dans les deux cas, aucun compte n'est créé.
+            $this->actingAs($actor)->post('/utilisateurs', [
+                'name' => 'Titulaire Division',
+                'email' => "division{$i}@commune.mr",
+                'password' => 'motdepasse123',
+                'password_confirmation' => 'motdepasse123',
+                'role' => 'user',
+                'role_kind' => 'division',
+                'division_of' => 'Etat Civil',
+                'role_title' => 'Guichet Unique',
+            ]);
+
+            $this->assertDatabaseMissing('users', ['email' => "division{$i}@commune.mr"]);
+        }
+    }
+
+    public function test_an_account_cannot_be_turned_into_a_division(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);
         \App\Models\Orientation::create(['name' => 'Etat Civil']);
-        User::factory()->create(['role' => UserRole::User, 'role_kind' => 'division', 'division_of' => 'Etat Civil', 'name' => 'Premier Titulaire', 'role_title' => 'Guichet Unique', 'service' => 'Guichet Unique']);
+        $adjoint = User::factory()->create(['role' => UserRole::User, 'role_kind' => 'maire_adjoint', 'name' => 'Un Adjoint', 'service' => 'Un Adjoint']);
 
-        $response = $this->actingAs($admin)->post('/utilisateurs', [
-            'name' => 'Second Titulaire',
-            'email' => 'second-division@commune.mr',
-            'password' => 'motdepasse123',
-            'password_confirmation' => 'motdepasse123',
+        $this->actingAs($admin)->put("/utilisateurs/{$adjoint->id}", [
+            'name' => 'Un Adjoint',
+            'email' => $adjoint->email,
             'role' => 'user',
             'role_kind' => 'division',
             'division_of' => 'Etat Civil',
             'role_title' => 'Guichet Unique',
-        ]);
+        ])->assertSessionHasErrors('role_kind');
 
-        $response->assertSessionHasErrors('role_title');
-        $this->assertDatabaseMissing('users', ['email' => 'second-division@commune.mr']);
+        $this->assertSame('maire_adjoint', $adjoint->fresh()->role_kind);
     }
 
     public function test_two_maire_adjoints_cannot_share_the_same_rank(): void

@@ -1,5 +1,4 @@
 <?php
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\TabdepotController;
 use App\Http\Controllers\OrientationController;
@@ -11,14 +10,13 @@ use App\Http\Controllers\CircuitController;
 // administrateur depuis "Les Utilisateurs", pas par auto-inscription publique ;
 // la réinitialisation par email est désactivée, aucun SMTP réel n'est configuré
 // — un administrateur réinitialise le mot de passe depuis "Les Utilisateurs").
-Auth::routes(['register' => false, 'reset' => false]);
+Auth::routes(['register' => false, 'reset' => false, 'confirm' => false, 'verify' => false]);
 
 // Toutes les routes ci-dessous nécessitent d'être connecté
 Route::middleware('auth')->group(function () {
 
     Route::get('/', [App\Http\Controllers\Admin\DashboardController::class, 'index'])->name('dashboard');
 
-    Route::get('/home', [App\Http\Controllers\HomeController::class, 'index'])->name('home');
     Route::get('/logout', [App\Http\Controllers\Auth\LoginController::class, 'logout'])->name('auth.login.logout');
     Route::get('/keep-alive', function () {
         return response()->noContent();
@@ -64,7 +62,7 @@ Route::middleware('auth')->group(function () {
     Route::get('circuit/{tabdepot}/historique', [CircuitController::class, 'historique'])->name('circuit.historique');
 
     // Comptes : administrateurs habilités, et le Cabinet de Maire pour les
-    // seuls comptes Adjoint au Maire/Division/Chef de Service/Conseiller
+    // seuls comptes Adjoint au Maire/Chef de Service/Conseiller
     // (contrôle fait dans UserController::authorizeAccountManagement()).
     Route::get('utilisateurs', [UserController::class, 'index'])->name('users.index');
     Route::post('utilisateurs', [UserController::class, 'store'])->name('users.store');

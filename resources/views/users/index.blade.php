@@ -181,7 +181,6 @@ Les Utilisateurs
                         <select class="form-control" name="role" id="create_role">
                             @unless($cabinetScoped)<option value="user" data-kind="user">User</option>@endunless
                             <option value="user" data-kind="maire_adjoint">Adjoint au Maire</option>
-                            <option value="user" data-kind="division">Division</option>
                             <option value="user" data-kind="chef_service">Chef de Service</option>
                             <option value="user" data-kind="conseiller">Conseiller</option>
                             @unless($cabinetScoped)
@@ -204,13 +203,13 @@ Les Utilisateurs
                     <p class="text-muted mb-0" id="create_adjoint_note" style="display:none; font-size:0.85em;"></p>
                     <div class="input-group mt-2" id="create_role_title_group" style="display:none;">
                         <div class="input-group-prepend">
-                            <span class="input-group-text" id="create_role_title_label">Nom de la Division</span>
+                            <span class="input-group-text" id="create_role_title_label">Titre du Conseiller</span>
                         </div>
                         <input type="text" class="form-control" name="role_title" id="create_role_title" placeholder="Ex: Guichet Unique">
                     </div>
                     <div class="input-group mt-2" id="create_division_of_group" style="display:none;">
                         <div class="input-group-prepend">
-                            <span class="input-group-text" id="create_division_of_label">Division de</span>
+                            <span class="input-group-text" id="create_division_of_label">Chef du service</span>
                         </div>
                         <select class="form-control" name="division_of" id="create_division_of">
                             <option value="">Sélectionner un service</option>
@@ -306,7 +305,6 @@ Les Utilisateurs
                         <select class="form-control" name="role" id="edit_role">
                             @unless($cabinetScoped)<option value="user" data-kind="user">User</option>@endunless
                             <option value="user" data-kind="maire_adjoint">Adjoint au Maire</option>
-                            <option value="user" data-kind="division">Division</option>
                             <option value="user" data-kind="chef_service">Chef de Service</option>
                             <option value="user" data-kind="conseiller">Conseiller</option>
                             @unless($cabinetScoped)
@@ -329,13 +327,13 @@ Les Utilisateurs
                     <p class="text-muted mb-0" id="edit_adjoint_note" style="display:none; font-size:0.85em;"></p>
                     <div class="input-group mt-2" id="edit_role_title_group" style="display:none;">
                         <div class="input-group-prepend">
-                            <span class="input-group-text" id="edit_role_title_label">Nom de la Division</span>
+                            <span class="input-group-text" id="edit_role_title_label">Titre du Conseiller</span>
                         </div>
                         <input type="text" class="form-control" name="role_title" id="edit_role_title" placeholder="Ex: Guichet Unique">
                     </div>
                     <div class="input-group mt-2" id="edit_division_of_group" style="display:none;">
                         <div class="input-group-prepend">
-                            <span class="input-group-text" id="edit_division_of_label">Division de</span>
+                            <span class="input-group-text" id="edit_division_of_label">Chef du service</span>
                         </div>
                         <select class="form-control" name="division_of" id="edit_division_of">
                             <option value="">Sélectionner un service</option>
@@ -470,9 +468,9 @@ var SERVICE_NESTED_KINDS = @json(\App\Models\User::serviceNestedRoleKinds());
 var ROLES_WITH_OWN_TITLE = @json(\App\Models\User::rolesWithOwnTitle());
 var DEFAULT_CREATE_KIND = @json($cabinetScoped ? 'maire_adjoint' : 'user');
 var ROLES_WITH_DISPLAY_ORDER = @json(\App\Models\User::rolesWithDisplayOrder());
-var DIVISION_OF_LABELS = { division: 'Division de', chef_service: 'Chef du service' };
-var ROLE_TITLE_LABELS = { division: 'Nom de la Division', conseiller: 'Titre du Conseiller' };
-var ROLE_TITLE_PLACEHOLDERS = { division: 'Ex: Guichet Unique', conseiller: "Ex: Conseiller chargé de l'informatique" };
+var DIVISION_OF_LABELS = { chef_service: 'Chef du service' };
+var ROLE_TITLE_LABELS = { conseiller: 'Titre du Conseiller' };
+var ROLE_TITLE_PLACEHOLDERS = { conseiller: "Ex: Conseiller chargé de l'informatique" };
 
 $('#editUserModal').on('show.bs.modal', function (event) {
     var button = $(event.relatedTarget);
@@ -524,7 +522,7 @@ function toggleServiceField(kind, prefix) {
     var isSpecial = Object.prototype.hasOwnProperty.call(SPECIAL_SERVICE_ROLES, kind);
     document.getElementById(prefix + '_role_kind').value = isSpecial ? kind : 'user';
 
-    // Un rôle "à la carte" (Adjoint au Maire, Division, Chef de Service,
+    // Un rôle "à la carte" (Adjoint au Maire, Chef de Service,
     // Conseiller) a sa propre file individuelle : pas de choix manuel de
     // "Service" (basé sur son propre nom automatiquement).
     $('#' + prefix + '_service_group').toggle(kind === 'user');
@@ -543,13 +541,13 @@ function toggleServiceField(kind, prefix) {
     }
 
     $('#' + prefix + '_division_of_group').toggle(isNested);
-    document.getElementById(prefix + '_division_of_label').textContent = DIVISION_OF_LABELS[kind] || 'Division de';
+    document.getElementById(prefix + '_division_of_label').textContent = DIVISION_OF_LABELS[kind] || 'Chef du service';
     if (!isNested) {
         $('#' + prefix + '_division_of').val('');
     }
 
-    // Division et Conseiller ont un titre de poste propre (ex: "Guichet
-    // Unique", "Conseiller chargé de l'informatique"), distinct du nom de la
+    // Un Conseiller a un titre de poste propre (ex:
+    // "Conseiller chargé de l'informatique"), distinct du nom de la
     // personne qui l'occupe — pas Adjoint au Maire/Chef de Service, qui
     // n'ont qu'un seul titre possible (leur propre nom, ou celui du service).
     var hasOwnTitle = ROLES_WITH_OWN_TITLE.indexOf(kind) !== -1;

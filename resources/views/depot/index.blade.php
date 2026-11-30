@@ -23,6 +23,7 @@ Dashboard Courier
                             <option value="service" @selected($statut === 'service')>Chez un service</option>
                             <option value="maire_adjoint" @selected($statut === 'maire_adjoint')>Chez l'Adjoint au Maire</option>
                             <option value="conseiller" @selected($statut === 'conseiller')>Chez le Conseiller</option>
+                            <option value="externe" @selected($statut === 'externe')>Transmise (autorité externe ou autre)</option>
                             <option value="cloture" @selected($statut === 'cloture')>Clôturée</option>
                         </select>
                         <input type="text" name="search" class="form-control form-control-sm" placeholder="Rechercher par code, objet, téléphone..." value="{{ $search }}" style="min-width:220px;">

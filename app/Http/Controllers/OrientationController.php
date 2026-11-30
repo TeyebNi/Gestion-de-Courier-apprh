@@ -71,9 +71,9 @@ class OrientationController extends Controller
             'name.unique' => "Cette orientation existe déjà.",
         ]);
 
-        $orientation->update([
-            'name' => $request->name,
-        ]);
+        // Met aussi à jour les comptes, courriers et notifications qui
+        // référencent l'ancien nom (voir Orientation::renameTo()).
+        $orientation->renameTo($request->name);
 
         return redirect()->route('orientation.index')->with('success', "Orientation #{$orientation->id} modifiée avec succès.");
     }

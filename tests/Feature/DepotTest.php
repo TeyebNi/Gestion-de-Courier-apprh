@@ -419,17 +419,17 @@ class DepotTest extends TestCase
         }
     }
 
-    public function test_index_service_statut_also_includes_divisions_and_chefs_de_service(): void
+    public function test_index_service_statut_also_includes_chefs_de_service(): void
     {
         $user = User::factory()->create(['role' => UserRole::User]);
-        $this->makeDepot(['reference' => 'DIV', 'statut_circuit' => 'service', 'destination_type' => 'division', 'service_assigne' => 'Guichet Unique']);
+        $this->makeDepot(['reference' => 'SRV', 'statut_circuit' => 'service', 'destination_type' => 'service', 'service_assigne' => 'Service Informatique']);
         $this->makeDepot(['reference' => 'CHEF', 'statut_circuit' => 'service', 'destination_type' => 'chef_service', 'service_assigne' => 'Chef Informatique']);
         $this->makeDepot(['reference' => 'ADJOINT', 'statut_circuit' => 'service', 'destination_type' => 'maire_adjoint', 'service_assigne' => 'Zeroug']);
 
         $response = $this->actingAs($user)->get('/depot?statut=service');
 
         $response->assertOk();
-        $response->assertSee('DIV');
+        $response->assertSee('SRV');
         $response->assertSee('CHEF');
         $response->assertDontSee('ADJOINT');
     }

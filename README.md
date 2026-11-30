@@ -5,33 +5,43 @@ Application Laravel de gestion et de suivi du courrier/des demandes administrati
 ## Circuit d'une demande
 
 ```
-Accueil → Fatou (coordination) → Maire (décision) → Fatou → Service concerné (ou clôture)
+Accueil → Cabinet de Maire (annotations du Maire) → Destinataire (ou clôture)
 ```
 
-- **Accueil** : enregistre la demande (`Tabdepot`), imprime un reçu, l'envoie à Fatou.
-- **Fatou** : réceptionne et transmet au Maire ; après décision, oriente vers un service ou clôture.
-  Affiché "Cabinet" dans l'interface (le rôle interne reste `fatou`, voir ci-dessous).
-- **Maire** : accepte ou refuse la demande, avec remarque éventuelle et service de destination.
-- **Service** : consulte les demandes qui lui sont assignées.
+- **Accueil** : enregistre le courrier (`Tabdepot`), imprime un reçu (format A6), l'envoie au Cabinet.
+- **Cabinet de Maire** (rôle interne `fatou`) : porte le dossier papier au Maire — qui ne se connecte
+  jamais — puis saisit ses annotations et choisit la destination :
+  - courrier **interne** : un service (ou son Chef de Service), un Adjoint au Maire, un Conseiller,
+    ou « Autre » (destinataire saisi librement, courrier clôturé « Transmis ») ;
+  - courrier **externe** : une autorité externe (Hakem, Wali, ou autre saisie libre), courrier
+    clôturé « Transmis » ;
+  - ou aucune destination : courrier classé directement.
+- **Destinataire** (service, Chef de Service, Adjoint au Maire, Conseiller) : traite, classe ou
+  convoque depuis `circuit/service`.
 
-Chaque changement d'étape est journalisé dans `DemandeHistorique` (visible via `circuit/{id}/historique` et `circuit/suivi`).
+Aucun nom de personne n'est affiché dans le routage ni dans le suivi : un Adjoint au Maire est
+désigné par son rang (« 1er Adjoint au Maire »), un Conseiller par le titre de son poste, un Chef de
+Service par son service. Chaque changement d'étape est journalisé dans `DemandeHistorique` (visible
+via `circuit/{id}/historique` et `circuit/suivi`).
 
 ## Rôles
 
-Définis dans `App\Enums\UserRole` et appliqués via les middlewares `admin`, `fatou`, `maire` (`app/Http/Middleware`) :
+Définis dans `App\Enums\UserRole` et appliqués via les middlewares `admin` et `fatou` (`app/Http/Middleware`) :
 
 | Rôle | Accès |
 |---|---|
-| `admin` | Tout le système, y compris configuration (Orientation, Types de demande) et gestion des utilisateurs |
-| `user` | Dépôt, suivi ; ou file de son service (`circuit/service`) et ses notifications s'il a un `service` renseigné |
-| `fatou` | Pages de coordination (`circuit/fatou`), affichées "Cabinet" dans l'interface |
-| `maire` | Pages de décision (`circuit/maire`) |
+| `admin` | Tout le système, y compris configuration (Orientation = liste des services) et gestion des utilisateurs |
+| `user` | Dépôt, suivi ; ou sa propre file (`circuit/service`) et ses notifications s'il a un `service` renseigné |
+| `fatou` | Cabinet de Maire (`circuit/fatou`) et gestion des comptes Adjoint au Maire / Chef de Service / Conseiller |
+
+Les comptes `user` peuvent avoir un `role_kind` : `maire_adjoint`, `chef_service` (rattaché à un
+service via `division_of`) ou `conseiller`.
 
 ## Stack technique
 
 - Laravel 12 / PHP 8.2, MySQL
 - `laravel/ui` pour l'authentification
-- Export PDF : `barryvdh/laravel-dompdf` (rapports/factures) et `mpdf/mpdf` + `mpdf/qrcode` (reçu de dépôt avec QR code)
+- Reçu de dépôt : `mpdf/mpdf` + `mpdf/qrcode` (QR code)
 
 ## Installation
 
@@ -79,9 +89,9 @@ Avant de considérer le déploiement final terminé (au-delà des tests de déve
 
 ## Notes
 
-- Les tables métier (`tabdepot`, `orientation`, `typedem`) utilisent des noms **singuliers**, contrairement à la convention Laravel — c'est voulu, ne pas renommer.
+- Les tables métier (`tabdepot`, `orientation`) utilisent des noms **singuliers**, contrairement à la convention Laravel — c'est voulu, ne pas renommer.
+- Les noms de services commencent par « Service » (ex : « Service Informatique »). Renommer un service depuis Orientation met aussi à jour les comptes, courriers et notifications qui y font référence (`Orientation::renameTo()`).
 - Les listes de travail (Dépôt) affichent les entrées les plus récentes en premier (tri par id décroissant).
-- L'ancien module "Affectation" (assignation manuelle d'une demande à un service) a été retiré du code et de l'interface : entièrement remplacé par le circuit Accueil → Cabinet → Maire → Service (`Tabdepot.service_assigne`). La table `affectation` et ses 39 entrées historiques (juillet 2026, avant l'existence du circuit) restent en base sans être utilisées, pour ne rien perdre.
-- Le module "Notifications" avait le même problème qu'Affectation (plus aucun code ne créait de `ServiceNotification` depuis la suppression d'Affectation, son seul point de création) : il a été temporairement retiré, puis restauré en le rattachant à `CircuitController::decide()`, qui crée désormais une notification pour le service destinataire au moment même où le Maire lui assigne la demande. Le SMS au citoyen a un coût réel (aucun fournisseur n'offre de crédit illimité) : Notifications reste l'alternative interne gratuite pour les services, indépendante du SMS. L'ancienne fonctionnalité "Répondre" (censée notifier le citoyen par SMS) n'a pas été restaurée : elle n'était reliée à aucune vue et n'envoyait de toute façon aucun SMS malgré le badge "(SMS envoyé)" affiché.
-- NNI et adresse ne sont demandés que pour une demande **externe** (citoyen/institution) — sans objet pour une note interne entre agents municipaux, ils sont masqués et jamais enregistrés dans ce cas. Le téléphone n'est pas obligatoire pour un expéditeur institution (courrier officiel scanné).
-- "Interne" (Origine) est réservé aux notes d'un service municipal vers un autre. Toute demande venant d'un citoyen — y compris une réclamation liée à un service interne comme les impôts — doit être classée "Externe → Citoyen", jamais "Interne".
+- `CircuitController::decide()` crée une notification (`ServiceNotification`) pour le destinataire au moment où le Cabinet lui envoie le courrier. Rien n'est envoyé pour un courrier transmis hors circuit (autorité externe, « Autre »).
+- Supprimés car plus utilisés (migration `2026_11_30_120000_…`) : les Divisions (le Cabinet ne leur envoie plus de courrier), l'ancien module « Affectation », la décision accepté/refusé du Maire, les champs adresse / type d'expéditeur / type de demande, et la « réponse » des services aux notifications.
+- "Interne" (Origine) est réservé aux notes d'un service municipal vers un autre. Toute demande venant d'un citoyen — y compris une réclamation liée à un service interne comme les impôts — doit être classée "Externe", jamais "Interne".

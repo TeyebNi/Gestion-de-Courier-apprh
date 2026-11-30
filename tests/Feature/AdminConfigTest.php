@@ -57,6 +57,30 @@ class AdminConfigTest extends TestCase
         $this->assertDatabaseMissing('orientation', ['id' => $orientation->id]);
     }
 
+    public function test_renaming_a_service_updates_every_reference_to_its_name(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $orientation = Orientation::create(['name' => 'SAF']);
+        $agent = User::factory()->create(['role' => UserRole::User, 'service' => 'SAF']);
+        $chef = User::factory()->create(['role' => UserRole::User, 'role_kind' => 'chef_service', 'division_of' => 'SAF', 'service' => 'Chef SAF']);
+        $assigne = \App\Models\Tabdepot::create(['daterecp' => '2026-11-30', 'statut_circuit' => 'service', 'service_assigne' => 'SAF', 'destination_type' => 'service']);
+        $interne = \App\Models\Tabdepot::create(['daterecp' => '2026-11-30', 'origine' => 'interne', 'origine_detail' => 'SAF']);
+        \App\Models\ServiceNotification::create(['service' => 'SAF', 'iddmd' => $assigne->id, 'message' => 'x']);
+
+        $this->actingAs($admin)
+            ->put("/orientation/{$orientation->id}", ['name' => 'Administratif et Financier'])
+            ->assertRedirect(route('orientation.index'));
+
+        $nouveau = 'Administratif et Financier';
+        $this->assertSame($nouveau, $orientation->fresh()->name);
+        $this->assertSame($nouveau, $agent->fresh()->service);
+        $this->assertSame($nouveau, $chef->fresh()->division_of);
+        $this->assertSame('Chef SAF', $chef->fresh()->service);
+        $this->assertSame($nouveau, $assigne->fresh()->service_assigne);
+        $this->assertSame($nouveau, $interne->fresh()->origine_detail);
+        $this->assertDatabaseHas('service_notifications', ['service' => $nouveau, 'iddmd' => $assigne->id]);
+    }
+
     public function test_cannot_create_a_duplicate_orientation(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);

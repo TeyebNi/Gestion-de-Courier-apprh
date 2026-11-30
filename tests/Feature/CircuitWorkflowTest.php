@@ -69,7 +69,6 @@ class CircuitWorkflowTest extends TestCase
         $fatou = User::factory()->create(['role' => UserRole::Fatou]);
         Tabdepot::create([
             'origine' => 'externe',
-            'type_expediteur' => 'institution',
             'origine_detail' => "Ministère de l'Intérieur",
             'objet' => 'Demande de raccordement eau',
             'daterecp' => '2026-08-30',
@@ -90,7 +89,6 @@ class CircuitWorkflowTest extends TestCase
         $serviceUser = User::factory()->create(['role' => UserRole::User, 'service' => 'Etat Civil']);
         $pending = Tabdepot::create([
             'origine' => 'externe',
-            'type_expediteur' => 'institution',
             'origine_detail' => "Ministère de l'Intérieur",
             'objet' => 'Demande de raccordement eau',
             'daterecp' => '2026-08-01',
@@ -103,7 +101,6 @@ class CircuitWorkflowTest extends TestCase
 
         $treated = Tabdepot::create([
             'origine' => 'externe',
-            'type_expediteur' => 'institution',
             'origine_detail' => 'Ministère des Finances',
             'objet' => 'Demande de subvention',
             'daterecp' => '2026-08-01',
@@ -135,7 +132,6 @@ class CircuitWorkflowTest extends TestCase
         $depot = $this->makeDepot();
         $depot->update([
             'statut_circuit' => 'service',
-            'decision_maire' => 'accepte',
             'remarque_maire' => 'Dossier prioritaire, à traiter rapidement.',
         ]);
 
@@ -274,6 +270,111 @@ class CircuitWorkflowTest extends TestCase
         $this->assertSame('Clôturée (Classée)', $depot->statutLabel());
     }
 
+    public function test_cabinet_can_transmit_a_courrier_to_an_external_authority(): void
+    {
+        $fatou = User::factory()->create(['role' => UserRole::Fatou]);
+        $depot = $this->makeDepot();
+        $depot->update(['statut_circuit' => 'fatou', 'origine' => 'externe']);
+
+        $this->actingAs($fatou)->post("/circuit/{$depot->id}/decider", [
+            'remarque_maire' => 'À transmettre au Wali.',
+            'destination_category' => 'externe',
+            'destination_value' => 'Wali (Gouverneur)',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $depot->refresh();
+        $this->assertSame('cloture', $depot->statut_circuit);
+        $this->assertSame('externe', $depot->destination_type);
+        $this->assertSame('transmettre', $depot->resolution_service);
+        $this->assertSame("Clôturée (Transmise) — à l'Autorité externe : Wali (Gouverneur)", $depot->statutLabel());
+        $this->assertDatabaseMissing('service_notifications', ['iddmd' => $depot->id]);
+        $this->assertSame([$depot->id], Tabdepot::filterByStatut('externe')->pluck('id')->all());
+        $this->assertSame([], Tabdepot::filterByStatut('service')->pluck('id')->all());
+    }
+
+    public function test_an_external_courrier_cannot_be_routed_to_a_service_adjoint_or_conseiller(): void
+    {
+        $fatou = User::factory()->create(['role' => UserRole::Fatou]);
+        Orientation::create(['name' => 'Etat Civil']);
+        $depot = $this->makeDepot();
+        $depot->update(['statut_circuit' => 'fatou', 'origine' => 'externe']);
+
+        $this->actingAs($fatou)->get('/circuit/fatou')
+            ->assertSee('Autorité externe')
+            ->assertDontSee('<option value="maire_adjoint">', false)
+            ->assertDontSee('<option value="conseiller">', false);
+
+        $this->actingAs($fatou)->post("/circuit/{$depot->id}/decider", [
+            'remarque_maire' => 'RAS',
+            'destination_category' => 'service',
+            'destination_value' => 'Etat Civil',
+        ])->assertSessionHasErrors('destination_value');
+
+        $this->assertSame('fatou', $depot->fresh()->statut_circuit);
+        $this->assertDatabaseMissing('service_notifications', ['iddmd' => $depot->id]);
+    }
+
+    public function test_an_internal_courrier_can_be_sent_to_an_other_named_recipient(): void
+    {
+        $fatou = User::factory()->create(['role' => UserRole::Fatou]);
+        $depot = $this->makeDepot();
+        $depot->update(['statut_circuit' => 'fatou', 'origine' => 'interne']);
+
+        // Un courrier interne ne propose pas l'autorité externe, et le serveur la refuse.
+        $this->actingAs($fatou)->get('/circuit/fatou')
+            ->assertSee('Autre (préciser le nom)')
+            ->assertDontSee('<option value="externe">', false);
+
+        $this->actingAs($fatou)->post("/circuit/{$depot->id}/decider", [
+            'remarque_maire' => 'RAS',
+            'destination_category' => 'externe',
+            'destination_value' => 'Wali (Gouverneur)',
+        ])->assertSessionHasErrors('destination_value');
+        $this->assertSame('fatou', $depot->fresh()->statut_circuit);
+
+        $this->actingAs($fatou)->post("/circuit/{$depot->id}/decider", [
+            'remarque_maire' => 'Au SG.',
+            'destination_category' => 'autre',
+            'destination_value' => 'Secrétaire Général',
+        ])->assertSessionHasNoErrors();
+
+        $depot->refresh();
+        $this->assertSame('cloture', $depot->statut_circuit);
+        $this->assertSame('autre', $depot->destination_type);
+        $this->assertSame('Clôturée (Transmise) — à : Secrétaire Général', $depot->statutLabel());
+        $this->assertSame([$depot->id], Tabdepot::filterByStatut('externe')->pluck('id')->all());
+    }
+
+    public function test_other_recipient_is_not_offered_for_an_external_courrier(): void
+    {
+        $fatou = User::factory()->create(['role' => UserRole::Fatou]);
+        $depot = $this->makeDepot();
+        $depot->update(['statut_circuit' => 'fatou', 'origine' => 'externe']);
+
+        $this->actingAs($fatou)->get('/circuit/fatou')->assertDontSee('Autre (préciser le nom)');
+
+        $this->actingAs($fatou)->post("/circuit/{$depot->id}/decider", [
+            'remarque_maire' => 'RAS',
+            'destination_category' => 'autre',
+            'destination_value' => 'Quelqu\'un',
+        ])->assertSessionHasErrors('destination_value');
+    }
+
+    public function test_external_authority_requires_a_name(): void
+    {
+        $fatou = User::factory()->create(['role' => UserRole::Fatou]);
+        $depot = $this->makeDepot();
+        $depot->update(['statut_circuit' => 'fatou', 'origine' => 'externe']);
+
+        $this->actingAs($fatou)->post("/circuit/{$depot->id}/decider", [
+            'remarque_maire' => 'RAS',
+            'destination_category' => 'externe',
+            'destination_value' => '   ',
+        ])->assertSessionHasErrors('destination_value');
+
+        $this->assertSame('fatou', $depot->fresh()->statut_circuit);
+    }
+
     public function test_cabinet_can_print_the_depot_receipt_to_carry_to_the_maire(): void
     {
         $fatou = User::factory()->create(['role' => UserRole::Fatou]);
@@ -400,9 +501,10 @@ class CircuitWorkflowTest extends TestCase
             ->assertViewHas('demandes', fn ($demandes) => ! $demandes->contains('id', $depot->id));
     }
 
-    public function test_maire_adjoint_label_appears_wherever_the_status_is_shown(): void
+    public function test_status_shows_the_maire_adjoints_rank_not_their_name(): void
     {
         $accueil = User::factory()->create(['role' => UserRole::User]);
+        User::factory()->create(['role' => UserRole::User, 'role_kind' => 'maire_adjoint', 'name' => 'Ould Mohamed Lagdhaf', 'service' => 'Ould Mohamed Lagdhaf', 'ordre' => 2]);
         $depot = $this->makeDepot();
         $depot->update([
             'statut_circuit' => 'service',
@@ -410,17 +512,30 @@ class CircuitWorkflowTest extends TestCase
             'destination_type' => 'maire_adjoint',
         ]);
 
-        $response = $this->actingAs($accueil)->get('/circuit/suivi');
+        $this->assertSame('Chez le 2e Adjoint au Maire', $depot->statutLabel());
 
-        $response->assertSee("Chez l&#039;Adjoint au Maire : Ould Mohamed Lagdhaf", false);
+        $this->actingAs($accueil)->get('/circuit/suivi')
+            ->assertSee('Chez le 2e Adjoint au Maire')
+            ->assertDontSee('Ould Mohamed Lagdhaf');
+    }
+
+    public function test_status_of_an_unranked_maire_adjoint_is_generic(): void
+    {
+        $depot = $this->makeDepot();
+        $depot->update([
+            'statut_circuit' => 'service',
+            'service_assigne' => 'Sans Rang',
+            'destination_type' => 'maire_adjoint',
+        ]);
+
+        $this->assertSame("Chez l'Adjoint au Maire", $depot->statutLabel());
     }
 
     public function test_cabinet_can_route_a_demande_to_a_specific_conseiller(): void
     {
         $fatou = User::factory()->create(['role' => UserRole::Fatou]);
-        // Le nom de la personne et le titre du poste sont volontairement
-        // différents : le routage doit se faire sur le titre ("service"/
-        // "role_title"), pas sur le nom de la personne.
+        // Le routage se fait sur le titre du poste ("service"/"role_title"),
+        // et seul ce titre est affiché, jamais le nom de la personne.
         User::factory()->create([
             'role' => UserRole::User,
             'role_kind' => 'conseiller',
@@ -441,18 +556,13 @@ class CircuitWorkflowTest extends TestCase
         $this->assertSame('service', $depot->statut_circuit);
         $this->assertSame("Conseiller chargé de l'informatique", $depot->service_assigne);
         $this->assertSame('conseiller', $depot->destination_type);
-        // Le titre seul ne dit pas qui traite le courrier : le nom du
-        // titulaire actuel est ajouté entre parenthèses.
-        $this->assertSame("Chez le Conseiller : Conseiller chargé de l'informatique (Ahmednah O/ Amoine)", $depot->statutLabel());
+        $this->assertSame("Chez le Conseiller chargé de l'informatique", $depot->statutLabel());
     }
 
-    public function test_cabinet_can_route_a_demande_to_a_specific_division_of_a_service(): void
+    public function test_cabinet_can_no_longer_route_a_demande_to_a_division(): void
     {
         $fatou = User::factory()->create(['role' => UserRole::Fatou]);
         Orientation::create(['name' => 'Etat Civil']);
-        // Le nom de la personne et le nom de la Division sont volontairement
-        // différents : le routage doit se faire sur le nom de la Division
-        // ("service"/"role_title"), pas sur celui du titulaire ("name").
         User::factory()->create([
             'role' => UserRole::User,
             'role_kind' => 'division',
@@ -468,93 +578,22 @@ class CircuitWorkflowTest extends TestCase
             'remarque_maire' => 'RAS',
             'destination_category' => 'division',
             'destination_value' => 'Guichet Unique',
-        ])->assertRedirect();
+        ])->assertSessionHasErrors('destination_category');
 
-        $depot->refresh();
-        $this->assertSame('service', $depot->statut_circuit);
-        $this->assertSame('Guichet Unique', $depot->service_assigne);
-        $this->assertSame('division', $depot->destination_type);
-        // Le titre seul ne dit pas qui traite le courrier : le nom du
-        // titulaire actuel est ajouté entre parenthèses.
-        // Une Division dépend d'un service précis : le nom du service
-        // (division_of) est ajouté pour que "Chez un service" (qui regroupe
-        // services/Divisions/Chefs de Service) reste lisible.
-        $this->assertSame('Chez la Division : Guichet Unique (Zeineb Mint Sidi) — Service : Etat Civil', $depot->statutLabel());
+        $this->assertSame('fatou', $depot->fresh()->statut_circuit);
+        $this->actingAs($fatou)->get('/circuit/fatou')->assertDontSee('Zeineb Mint Sidi');
     }
 
-    public function test_a_demande_routed_to_one_division_is_not_visible_to_another(): void
-    {
-        $fatou = User::factory()->create(['role' => UserRole::Fatou]);
-        Orientation::create(['name' => 'Etat Civil']);
-        $division1 = User::factory()->create(['role' => UserRole::User, 'role_kind' => 'division', 'division_of' => 'Etat Civil', 'name' => 'Personne A', 'role_title' => 'Division A', 'service' => 'Division A']);
-        $division2 = User::factory()->create(['role' => UserRole::User, 'role_kind' => 'division', 'division_of' => 'Etat Civil', 'name' => 'Personne B', 'role_title' => 'Division B', 'service' => 'Division B']);
-        $depot = $this->makeDepot();
-        $depot->update(['statut_circuit' => 'fatou']);
-
-        $this->actingAs($fatou)->post("/circuit/{$depot->id}/decider", [
-            'remarque_maire' => 'RAS',
-            'destination_category' => 'division',
-            'destination_value' => 'Division A',
-        ]);
-
-        $this->actingAs($division1)->get('/circuit/service')
-            ->assertViewHas('demandes', fn ($demandes) => $demandes->contains('id', $depot->id));
-
-        $this->actingAs($division2)->get('/circuit/service')
-            ->assertViewHas('demandes', fn ($demandes) => ! $demandes->contains('id', $depot->id));
-    }
-
-    public function test_replacing_a_divisions_officeholder_does_not_change_its_routing(): void
-    {
-        $fatou = User::factory()->create(['role' => UserRole::Fatou]);
-        Orientation::create(['name' => 'Etat Civil']);
-        $division = User::factory()->create([
-            'role' => UserRole::User,
-            'role_kind' => 'division',
-            'division_of' => 'Etat Civil',
-            'name' => 'Ancien Titulaire',
-            'role_title' => 'Guichet Unique',
-            'service' => 'Guichet Unique',
-        ]);
-        $depot = $this->makeDepot();
-        $depot->update(['statut_circuit' => 'fatou']);
-        $this->actingAs($fatou)->post("/circuit/{$depot->id}/decider", [
-            'remarque_maire' => 'RAS',
-            'destination_category' => 'division',
-            'destination_value' => 'Guichet Unique',
-        ]);
-
-        // Changement de titulaire : seul "name" change, "role_title" et
-        // "service" restent identiques.
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
-        $this->actingAs($admin)->put("/utilisateurs/{$division->id}", [
-            'name' => 'Nouveau Titulaire',
-            'email' => $division->email,
-            'role' => 'user',
-            'role_kind' => 'division',
-            'division_of' => 'Etat Civil',
-            'role_title' => 'Guichet Unique',
-        ]);
-
-        $this->assertSame('Guichet Unique', $division->fresh()->service);
-        $this->assertTrue($depot->fresh()->service_assigne === 'Guichet Unique');
-        $this->actingAs($division->fresh())->get('/circuit/service')
-            ->assertViewHas('demandes', fn ($demandes) => $demandes->contains('id', $depot->id));
-
-        // Le nom affiché à côté du titre suit le nouveau titulaire.
-        $this->assertSame('Chez la Division : Guichet Unique (Nouveau Titulaire) — Service : Etat Civil', $depot->fresh()->statutLabel());
-    }
-
-    public function test_statut_label_omits_the_officeholder_name_when_their_account_no_longer_exists(): void
+    public function test_statut_label_omits_the_parent_service_when_the_chef_account_no_longer_exists(): void
     {
         $depot = Tabdepot::create([
             'daterecp' => now()->format('Y-m-d'),
             'statut_circuit' => 'service',
-            'destination_type' => 'division',
-            'service_assigne' => 'Guichet Unique',
+            'destination_type' => 'chef_service',
+            'service_assigne' => 'Chef Supprimé',
         ]);
 
-        $this->assertSame('Chez la Division : Guichet Unique', $depot->statutLabel());
+        $this->assertSame('Chez le Chef de Service', $depot->statutLabel());
     }
 
     public function test_cabinet_can_route_a_demande_to_the_chef_de_service_of_a_service(): void
@@ -581,36 +620,11 @@ class CircuitWorkflowTest extends TestCase
         $this->assertSame('service', $depot->statut_circuit);
         $this->assertSame('Chef Informatique', $depot->service_assigne);
         $this->assertSame('chef_service', $depot->destination_type);
-        // Un Chef de Service dépend lui aussi d'un service précis.
-        $this->assertSame('Chez le Chef de Service : Chef Informatique — Service : Informatique', $depot->statutLabel());
+        // Sans nom de personne : seulement le service dont il dépend.
+        $this->assertSame('Chez le Chef de Service — Service Informatique', $depot->statutLabel());
     }
 
-    public function test_fatou_index_shows_the_current_officeholders_name_alongside_each_divisions_title(): void
-    {
-        $fatou = User::factory()->create(['role' => UserRole::Fatou]);
-        Orientation::create(['name' => 'Etat Civil']);
-        User::factory()->create([
-            'role' => UserRole::User,
-            'role_kind' => 'division',
-            'division_of' => 'Etat Civil',
-            'name' => 'Dah Med Salem Hamza',
-            'role_title' => 'Guichet Unique',
-            'service' => 'Guichet Unique',
-        ]);
-
-        $response = $this->actingAs($fatou)->get('/circuit/fatou');
-
-        $response->assertOk();
-        $response->assertViewHas('divisionsByService', function ($map) {
-            $entry = $map['Etat Civil']->first();
-
-            return $entry['title'] === 'Guichet Unique' && $entry['name'] === 'Dah Med Salem Hamza';
-        });
-        $response->assertSee('Guichet Unique');
-        $response->assertSee('Dah Med Salem Hamza');
-    }
-
-    public function test_fatou_index_orders_maire_adjoints_by_ordre_not_alphabetically(): void
+    public function test_fatou_index_orders_maire_adjoints_by_rank_and_shows_no_names(): void
     {
         $fatou = User::factory()->create(['role' => UserRole::Fatou]);
         User::factory()->create(['role' => UserRole::User, 'role_kind' => 'maire_adjoint', 'name' => 'Zaza', 'service' => 'Zaza', 'ordre' => 1]);
@@ -622,11 +636,12 @@ class CircuitWorkflowTest extends TestCase
 
         $response->assertOk();
         $response->assertViewHas('peopleByKind', function ($map) {
-            return $map['maire_adjoint']->values()->toArray() === ['Zaza', 'Aya', 'Bba'];
+            return $map['maire_adjoint']->pluck('value')->toArray() === ['Zaza', 'Aya', 'Bba']
+                && $map['maire_adjoint']->pluck('label')->toArray() === ['1er Adjoint au Maire', '2e Adjoint au Maire', 'Adjoint au Maire (rang non défini)'];
         });
     }
 
-    public function test_fatou_index_orders_conseillers_alphabetically_by_title(): void
+    public function test_fatou_index_orders_conseillers_alphabetically_by_title_without_names(): void
     {
         // Les Conseillers n'ont pas de rang (contrairement aux Adjoints au
         // Maire) : un éventuel "ordre" résiduel en base est ignoré.
@@ -638,29 +653,9 @@ class CircuitWorkflowTest extends TestCase
 
         $response->assertOk();
         $response->assertViewHas('peopleByKind', function ($map) {
-            return $map['conseiller']->pluck('title')->toArray() === ['Conseiller A', 'Conseiller Z'];
+            return $map['conseiller']->pluck('label')->toArray() === ['Conseiller A', 'Conseiller Z'];
         });
-    }
-
-    public function test_fatou_index_shows_the_current_officeholders_name_alongside_each_conseillers_title(): void
-    {
-        $fatou = User::factory()->create(['role' => UserRole::Fatou]);
-        User::factory()->create([
-            'role' => UserRole::User,
-            'role_kind' => 'conseiller',
-            'name' => 'Ahmednah O/ Amoine',
-            'role_title' => "Conseiller chargé de l'informatique",
-            'service' => "Conseiller chargé de l'informatique",
-        ]);
-
-        $response = $this->actingAs($fatou)->get('/circuit/fatou');
-
-        $response->assertOk();
-        $response->assertViewHas('peopleByKind', function ($map) {
-            $entry = $map['conseiller']->first();
-
-            return $entry['title'] === "Conseiller chargé de l'informatique" && $entry['name'] === 'Ahmednah O/ Amoine';
-        });
+        $response->assertDontSee('Zaza');
     }
 
     public function test_fatou_index_lists_the_chef_de_service_of_each_service_for_the_cascading_picker(): void
@@ -679,7 +674,7 @@ class CircuitWorkflowTest extends TestCase
 
         $response->assertOk();
         $response->assertViewHas('chefServiceByService', function ($map) {
-            return $map['Informatique']->contains('Chef Informatique');
+            return $map['Informatique'] === 'Chef Informatique';
         });
     }
 

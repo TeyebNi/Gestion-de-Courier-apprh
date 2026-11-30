@@ -16,13 +16,12 @@ class User extends Authenticatable
 
     /**
      * Libellés de catégorie pour les rôles "à la carte" (Adjoint au Maire,
-     * Division, Conseiller) : chaque compte de ce type a sa propre file
+     * Chef de Service, Conseiller) : chaque compte de ce type a sa propre file
      * individuelle (comme un service), identifiée par son propre nom dans
      * "service" — ces constantes ne servent qu'à l'affichage de la catégorie
      * (rôle affiché, préfixe de statut), jamais de valeur de "service".
      */
     public const MAIRE_ADJOINT_LABEL = 'Adjoint au Maire';
-    public const DIVISION_LABEL = 'Division';
     public const CHEF_SERVICE_LABEL = 'Chef de Service';
     public const CONSEILLER_LABEL = 'Conseiller';
 
@@ -150,7 +149,6 @@ class User extends Authenticatable
     {
         return [
             'maire_adjoint' => self::MAIRE_ADJOINT_LABEL,
-            'division' => self::DIVISION_LABEL,
             'chef_service' => self::CHEF_SERVICE_LABEL,
             'conseiller' => self::CONSEILLER_LABEL,
         ];
@@ -163,12 +161,12 @@ class User extends Authenticatable
      */
     public static function serviceNestedRoleKinds(): array
     {
-        return ['division', 'chef_service'];
+        return ['chef_service'];
     }
 
     /**
      * Parmi les rôles "à la carte", ceux qui ont plusieurs titres distincts
-     * possibles (ex: "Guichet Unique" pour une Division, "Conseiller chargé
+     * possibles (ex: "Conseiller chargé
      * de l'informatique" pour un Conseiller) : "role_title" identifie alors
      * le poste lui-même, indépendamment de qui l'occupe ("name"). Un rôle
      * absent d'ici (Adjoint au Maire, Chef de Service) est identifié par le
@@ -176,7 +174,7 @@ class User extends Authenticatable
      */
     public static function rolesWithOwnTitle(): array
     {
-        return ['division', 'conseiller'];
+        return ['conseiller'];
     }
 
     /**
@@ -185,7 +183,7 @@ class User extends Authenticatable
      * que d'être triés alphabétiquement : "ordre" identifie leur rang
      * d'affichage dans les listes de destination du Cabinet de Maire.
      * Les Conseillers n'ont pas de rang (tri alphabétique par titre), et
-     * Division/Chef de Service sont déjà groupés par service.
+     * le Chef de Service est déjà rattaché à son service.
      */
     public static function rolesWithDisplayOrder(): array
     {
@@ -204,7 +202,7 @@ class User extends Authenticatable
 
     /**
      * Libellé d'affichage de la catégorie de ce compte (Adjoint au Maire,
-     * Division, Conseiller), ou null si c'est un service réel.
+     * Chef de Service, Conseiller), ou null si c'est un service réel.
      */
     public function specialServiceLabel(): ?string
     {

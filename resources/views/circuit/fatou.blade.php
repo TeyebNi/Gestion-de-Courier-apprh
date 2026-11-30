@@ -41,6 +41,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         <option value="service" @selected($statut === 'service')>Chez un service</option>
                         <option value="maire_adjoint" @selected($statut === 'maire_adjoint')>Chez l'Adjoint au Maire</option>
                         <option value="conseiller" @selected($statut === 'conseiller')>Chez le Conseiller</option>
+                        <option value="externe" @selected($statut === 'externe')>Transmise (autorité externe ou autre)</option>
                         <option value="cloture" @selected($statut === 'cloture')>Clôturée</option>
                     </select>
                     <input type="text" name="search" class="form-control form-control-sm" placeholder="Rechercher par code, objet, téléphone..." value="{{ $search }}" style="min-width:220px;">
@@ -98,18 +99,42 @@ document.addEventListener('DOMContentLoaded', function () {
                                         <label>Destination (optionnel)</label>
                                         <select class="form-control top-category" data-card="{{ $d->id }}" data-preselected="{{ $preselected?->name }}">
                                             <option value="">Aucun (classer directement)</option>
+                                            {{-- Courrier externe : uniquement une autorité externe.
+                                                 Courrier interne : service, Adjoint, Conseiller ou autre. --}}
+                                            @if($d->origine === 'externe')
+                                            <option value="externe">Autorité externe (Hakem, Wali...)</option>
+                                            @else
                                             <option value="service" {{ $preselected ? 'selected' : '' }}>Service</option>
                                             <option value="maire_adjoint">Adjoint au Maire</option>
                                             <option value="conseiller">Conseiller</option>
+                                            <option value="autre">Autre (préciser le nom)</option>
+                                            @endif
                                         </select>
+                                    </div>
+                                    <div class="form-group" id="autre_pick_wrap_{{ $d->id }}" style="display:none;">
+                                        <label>Nom du destinataire</label>
+                                        <input type="text" class="form-control autre-nom" data-card="{{ $d->id }}" maxlength="255" placeholder="Ex : Secrétaire Général...">
+                                        <small class="form-text text-muted">Le courrier sera clôturé comme « Transmis » à ce destinataire.</small>
+                                    </div>
+                                    <div class="form-group" id="externe_pick_wrap_{{ $d->id }}" style="display:none;">
+                                        <label>Quelle autorité ?</label>
+                                        <select class="form-control externe-pick" data-card="{{ $d->id }}">
+                                            <option value="">Sélectionner...</option>
+                                            @foreach(\App\Models\Tabdepot::AUTORITES_EXTERNES as $autorite)
+                                            <option value="{{ $autorite }}">{{ $autorite }}</option>
+                                            @endforeach
+                                            <option value="__autre__">Autre (préciser)</option>
+                                        </select>
+                                        <input type="text" class="form-control mt-2 externe-autre" data-card="{{ $d->id }}" maxlength="255" placeholder="Ex : Ministère de l'Intérieur..." style="display:none;">
+                                        <small class="form-text text-muted">Le courrier sortira du circuit de la commune et sera clôturé comme « Transmis ».</small>
                                     </div>
                                     <div class="form-group" id="service_pick_wrap_{{ $d->id }}" style="display:none;">
                                         <label>Quel service ?</label>
                                         <select class="form-control service-pick" data-card="{{ $d->id }}"></select>
                                     </div>
-                                    <div class="form-group" id="division_pick_wrap_{{ $d->id }}" style="display:none;">
+                                    <div class="form-group" id="chef_pick_wrap_{{ $d->id }}" style="display:none;">
                                         <label>Précisez</label>
-                                        <select class="form-control division-pick" data-card="{{ $d->id }}"></select>
+                                        <select class="form-control chef-pick" data-card="{{ $d->id }}"></select>
                                     </div>
                                     <div class="form-group" id="person_pick_wrap_{{ $d->id }}" style="display:none;">
                                         <label id="person_pick_label_{{ $d->id }}"></label>
@@ -186,7 +211,6 @@ document.addEventListener('DOMContentLoaded', function () {
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     var ORIENTATIONS = @json($orientations->pluck('name'));
-    var DIVISIONS_BY_SERVICE = @json($divisionsByService);
     var CHEF_SERVICE_BY_SERVICE = @json($chefServiceByService);
     var PEOPLE_BY_KIND = {
         maire_adjoint: @json($peopleByKind['maire_adjoint']),
@@ -196,12 +220,7 @@ document.addEventListener('DOMContentLoaded', function () {
         maire_adjoint: 'Quel Adjoint au Maire ?',
         conseiller: 'Quel Conseiller ?',
     };
-    var PERSON_CATEGORY_LABELS = {
-        maire_adjoint: 'Adjoint au Maire',
-        conseiller: 'Conseiller',
-    };
-
-    function populateSelect(select, options, placeholder, labelPrefix) {
+    function populateSelect(select, options, placeholder) {
         select.innerHTML = '';
         var placeholderOpt = document.createElement('option');
         placeholderOpt.value = '';
@@ -210,19 +229,15 @@ document.addEventListener('DOMContentLoaded', function () {
         options.forEach(function (name) {
             var opt = document.createElement('option');
             opt.value = name;
-            opt.textContent = labelPrefix ? (labelPrefix + ' — ' + name) : name;
+            opt.textContent = name;
             select.appendChild(opt);
         });
     }
 
-    // Comme populateSelect, mais pour des rôles à titre de poste propre
-    // (Division, Conseiller) : chaque option est {title, name}, la valeur
-    // soumise est le titre (routage), le texte affiché ajoute le nom du
-    // titulaire actuel pour la clarté. Le préfixe n'est ajouté que si le
-    // titre ne le porte pas déjà lui-même (ex: "Conseiller chargé de
-    // l'informatique" commence déjà par "Conseiller" — pas la peine de le
-    // répéter, contrairement à "Guichet Unique" pour une Division).
-    function populateTitledSelect(select, items, placeholder, labelPrefix) {
+    // Adjoints au Maire et Conseillers : chaque option est {value, label} —
+    // value = identifiant de file, label = rang ou titre du poste, jamais le
+    // nom de la personne.
+    function populateLabeledSelect(select, items, placeholder) {
         select.innerHTML = '';
         var placeholderOpt = document.createElement('option');
         placeholderOpt.value = '';
@@ -230,10 +245,8 @@ document.addEventListener('DOMContentLoaded', function () {
         select.appendChild(placeholderOpt);
         items.forEach(function (item) {
             var opt = document.createElement('option');
-            opt.value = item.title;
-            var alreadyPrefixed = labelPrefix && item.title.toLowerCase().indexOf(labelPrefix.toLowerCase()) === 0;
-            var label = (labelPrefix && !alreadyPrefixed) ? (labelPrefix + ' ' + item.title) : item.title;
-            opt.textContent = label + ' — ' + item.name;
+            opt.value = item.value;
+            opt.textContent = item.label;
             select.appendChild(opt);
         });
     }
@@ -247,76 +260,98 @@ document.addEventListener('DOMContentLoaded', function () {
         var cardId = select.dataset.card;
         var category = select.value;
         var serviceWrap = document.getElementById('service_pick_wrap_' + cardId);
-        var divisionWrap = document.getElementById('division_pick_wrap_' + cardId);
+        var chefWrap = document.getElementById('chef_pick_wrap_' + cardId);
         var personWrap = document.getElementById('person_pick_wrap_' + cardId);
+        var externeWrap = document.getElementById('externe_pick_wrap_' + cardId);
 
         serviceWrap.style.display = 'none';
-        divisionWrap.style.display = 'none';
+        chefWrap.style.display = 'none';
         personWrap.style.display = 'none';
+        externeWrap.style.display = 'none';
+        // Un champ caché resté "required" bloquerait l'envoi du formulaire.
+        externeWrap.querySelectorAll('select, input').forEach(function (el) { el.required = false; });
+        var autreWrap = document.getElementById('autre_pick_wrap_' + cardId);
+        var autreNom = autreWrap.querySelector('input');
+        autreWrap.style.display = 'none';
+        autreNom.required = false;
         setFinal(cardId, null, null);
 
-        if (category === 'service') {
+        if (category === 'autre') {
+            autreWrap.style.display = '';
+            autreNom.required = true;
+            setFinal(cardId, 'autre', autreNom.value.trim());
+        } else if (category === 'externe') {
+            externeWrap.style.display = '';
+            updateExterne(cardId);
+        } else if (category === 'service') {
             var servicePick = serviceWrap.querySelector('select');
             populateSelect(servicePick, ORIENTATIONS, 'Sélectionner un service');
             if (preselectedService) { servicePick.value = preselectedService; }
             serviceWrap.style.display = '';
             onServicePickChange(servicePick);
-        } else if (category === 'maire_adjoint') {
+        } else if (category === 'maire_adjoint' || category === 'conseiller') {
             var personPick = personWrap.querySelector('select');
             document.getElementById('person_pick_label_' + cardId).textContent = PERSON_LABELS[category];
-            populateSelect(personPick, PEOPLE_BY_KIND[category] || [], 'Sélectionner...', PERSON_CATEGORY_LABELS[category]);
+            populateLabeledSelect(personPick, PEOPLE_BY_KIND[category] || [], 'Sélectionner...');
             personWrap.style.display = '';
             setFinal(cardId, category, personPick.value);
-        } else if (category === 'conseiller') {
-            var conseillerPick = personWrap.querySelector('select');
-            document.getElementById('person_pick_label_' + cardId).textContent = PERSON_LABELS[category];
-            populateTitledSelect(conseillerPick, PEOPLE_BY_KIND[category] || [], 'Sélectionner...', PERSON_CATEGORY_LABELS[category]);
-            personWrap.style.display = '';
-            setFinal(cardId, category, conseillerPick.value);
         }
     }
 
+    // Autorité externe : une autorité de la liste, ou "Autre" avec saisie
+    // libre (le champ texte n'apparaît et n'est obligatoire que dans ce cas).
+    function updateExterne(cardId) {
+        var pick = document.querySelector('.externe-pick[data-card="' + cardId + '"]');
+        var autre = document.querySelector('.externe-autre[data-card="' + cardId + '"]');
+        var isAutre = pick.value === '__autre__';
+        autre.style.display = isAutre ? '' : 'none';
+        autre.required = isAutre;
+        pick.required = true;
+        setFinal(cardId, 'externe', isAutre ? autre.value.trim() : pick.value);
+    }
+
+    document.querySelectorAll('.externe-pick, .externe-autre').forEach(function (el) {
+        el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', function () { updateExterne(this.dataset.card); });
+    });
+
+    document.querySelectorAll('.autre-nom').forEach(function (input) {
+        input.addEventListener('input', function () { setFinal(this.dataset.card, 'autre', this.value.trim()); });
+    });
+
     function onServicePickChange(select) {
         var cardId = select.dataset.card;
-        var divisionWrap = document.getElementById('division_pick_wrap_' + cardId);
+        var chefWrap = document.getElementById('chef_pick_wrap_' + cardId);
 
         if (!select.value) {
-            divisionWrap.style.display = 'none';
+            chefWrap.style.display = 'none';
             setFinal(cardId, 'service', '');
             return;
         }
 
-        // Une seule liste combinée : le service lui-même en premier (choix par
-        // défaut), suivi de ses divisions et de son Chef de Service — pas un
-        // champ séparé et optionnel à côté du service. La catégorie de chaque
-        // option est portée par data-category (pas la valeur, pour distinguer
-        // une Division et un Chef de Service qui porteraient le même nom).
-        var divisionPick = divisionWrap.querySelector('select');
-        divisionPick.innerHTML = '';
+        // Le service lui-même (choix par défaut), ou son Chef de Service s'il
+        // en a un — sans nom de personne.
+        var chefPick = chefWrap.querySelector('select');
+        chefPick.innerHTML = '';
         var serviceOpt = document.createElement('option');
         serviceOpt.value = '__service__';
         serviceOpt.dataset.category = 'service';
-        serviceOpt.textContent = 'Service ' + select.value;
-        divisionPick.appendChild(serviceOpt);
-        (DIVISIONS_BY_SERVICE[select.value] || []).forEach(function (division) {
+        // Le nom enregistré porte déjà "Service" (ex: "Service Informatique").
+        serviceOpt.textContent = select.value;
+        chefPick.appendChild(serviceOpt);
+        var chef = CHEF_SERVICE_BY_SERVICE[select.value];
+        if (chef) {
             var opt = document.createElement('option');
-            opt.value = division.title;
-            opt.dataset.category = 'division';
-            opt.textContent = 'Division ' + division.title + ' — ' + division.name;
-            divisionPick.appendChild(opt);
-        });
-        (CHEF_SERVICE_BY_SERVICE[select.value] || []).forEach(function (name) {
-            var opt = document.createElement('option');
-            opt.value = name;
+            opt.value = chef;
             opt.dataset.category = 'chef_service';
-            opt.textContent = 'Chef de Service — ' + name;
-            divisionPick.appendChild(opt);
-        });
-        divisionWrap.style.display = '';
-        onDivisionPickChange(divisionPick);
+            opt.textContent = 'Chef de Service — ' + select.value;
+            chefPick.appendChild(opt);
+        }
+        // Rien à préciser si le service n'a pas de Chef de Service.
+        chefWrap.style.display = chef ? '' : 'none';
+        onChefPickChange(chefPick);
     }
 
-    function onDivisionPickChange(select) {
+    function onChefPickChange(select) {
         var cardId = select.dataset.card;
         var servicePick = document.getElementById('service_pick_wrap_' + cardId).querySelector('select');
         var category = select.options[select.selectedIndex] ? select.options[select.selectedIndex].dataset.category : 'service';
@@ -342,8 +377,8 @@ document.addEventListener('DOMContentLoaded', function () {
         select.addEventListener('change', function () { onServicePickChange(this); });
     });
 
-    document.querySelectorAll('.division-pick').forEach(function (select) {
-        select.addEventListener('change', function () { onDivisionPickChange(this); });
+    document.querySelectorAll('.chef-pick').forEach(function (select) {
+        select.addEventListener('change', function () { onChefPickChange(this); });
     });
 
     document.querySelectorAll('.person-pick').forEach(function (select) {

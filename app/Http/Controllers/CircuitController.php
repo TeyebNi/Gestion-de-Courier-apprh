@@ -18,24 +18,6 @@ class CircuitController extends Controller
 
 
     /**
-     * Comptes d'un role_kind donné, avec leur titre de poste ("service", ex:
-     * "Guichet Unique" ou "Conseiller chargé de l'informatique" — l'identifiant
-     * de routage) et le nom de leur titulaire actuel (affichage uniquement).
-     * $divisionOf filtre en plus par service parent, pour Division/Chef de
-     * Service qui en dépendent.
-     */
-    private function titledAccounts(string $roleKind, ?string $divisionOf = null)
-    {
-        return User::where('role_kind', $roleKind)
-            ->when($divisionOf !== null, fn ($q) => $q->where('division_of', $divisionOf))
-            // Conseillers et Divisions n'ont pas de rang : tri alphabétique par titre.
-            ->orderBy('service')
-            ->get(['service', 'name'])
-            ->map(fn ($u) => ['title' => $u->service, 'name' => $u->name])
-            ->values();
-    }
-
-    /**
      * Enregistre une étape dans l'historique de la demande.
      */
     private function logHistorique(Tabdepot $tabdepot, ?string $de, string $vers, ?string $commentaire = null): void
@@ -66,7 +48,6 @@ class CircuitController extends Controller
 
         $tabdepot->update([
             'statut_circuit' => 'fatou',
-            'decision_maire' => null,
             'remarque_maire' => null,
             'service_assigne' => null,
             'destination_type' => null,
@@ -113,26 +94,31 @@ class CircuitController extends Controller
             ->appends(['search' => $search, 'statut' => $statut]);
         $orientations = Orientation::orderBy('name')->get();
 
-        // Adjoint au Maire route vers une personne précise sans titre de poste
-        // propre : juste son nom. Conseiller a plusieurs titres distincts
-        // possibles (ex: "Conseiller chargé de l'informatique") : comme
-        // Division, routé par le titre, affiché avec le nom du titulaire.
+        // Listes de routage SANS nom de personne : {value, label}, où value
+        // est l'identifiant de file (colonne "service" du compte) et label ce
+        // qui est affiché — le rang pour un Adjoint au Maire ("1er Adjoint
+        // au Maire"), le titre du poste pour un Conseiller.
         $peopleByKind = collect([
             'maire_adjoint' => User::where('role_kind', 'maire_adjoint')
                 ->orderByRaw('ordre IS NULL, ordre')
                 ->orderBy('name')
-                ->pluck('name'),
-            'conseiller' => $this->titledAccounts('conseiller'),
+                ->get(['service', 'ordre'])
+                ->map(fn ($u) => [
+                    'value' => $u->service,
+                    'label' => $u->ordre ? Tabdepot::adjointLabel($u->ordre) : 'Adjoint au Maire (rang non défini)',
+                ])
+                ->values(),
+            'conseiller' => User::where('role_kind', 'conseiller')
+                ->orderBy('service')
+                ->pluck('service')
+                ->map(fn ($title) => ['value' => $title, 'label' => $title])
+                ->values(),
         ]);
 
-        // Division et Chef de Service dépendent tous deux d'un service précis
-        // (ex: les divisions d'Etat Civil, le Chef de Service Informatique) :
-        // regroupés par nom de service pour le menu en cascade.
-        $divisionsByService = $orientations->mapWithKeys(
-            fn ($o) => [$o->name => $this->titledAccounts('division', $o->name)]
-        );
+        // Chef de Service d'un service précis (un seul par service) : proposé
+        // sous ce service dans le menu en cascade.
         $chefServiceByService = $orientations->mapWithKeys(
-            fn ($o) => [$o->name => User::where('role_kind', 'chef_service')->where('division_of', $o->name)->orderBy('name')->pluck('name')]
+            fn ($o) => [$o->name => User::where('role_kind', 'chef_service')->where('division_of', $o->name)->value('service')]
         );
 
         // Le Cabinet n'a pas accès à Suivi (vue globale tous services) : ce
@@ -147,7 +133,7 @@ class CircuitController extends Controller
             ->paginate(5, ['*'], 'annotees_page')
             ->appends(['search' => $search, 'statut' => $statut]);
 
-        return view('circuit.fatou', compact('aEnvoyer', 'orientations', 'peopleByKind', 'divisionsByService', 'chefServiceByService', 'dejaAnnotees', 'search', 'statut'));
+        return view('circuit.fatou', compact('aEnvoyer', 'orientations', 'peopleByKind', 'chefServiceByService', 'dejaAnnotees', 'search', 'statut'));
     }
 
     /**
@@ -201,7 +187,7 @@ class CircuitController extends Controller
 
         $request->validate([
             'remarque_maire' => ['required', 'string', 'max:2000'],
-            'destination_category' => ['nullable', Rule::in(array_merge(['service'], array_keys(User::specialServiceRoles())))],
+            'destination_category' => ['nullable', Rule::in(['service', 'chef_service', 'maire_adjoint', 'conseiller', 'externe', 'autre'])],
             'destination_value' => ['nullable', 'string', 'max:255'],
         ], [
             'remarque_maire.required' => "Les annotations du Maire sont obligatoires.",
@@ -210,11 +196,57 @@ class CircuitController extends Controller
         $category = $request->destination_category ?: null;
         $value = $request->destination_value ?: null;
 
+        // Un courrier externe ne circule pas vers les services, Adjoints ou
+        // Conseillers : il est soit classé, soit transmis à une autorité
+        // externe (Hakem, Wali...).
+        if ($tabdepot->origine === 'externe' && $category !== null && $category !== 'externe') {
+            return back()->withErrors(['destination_value' => "Un courrier externe ne peut être que classé ou transmis à une autorité externe."])->withInput();
+        }
+
+        // Et inversement : l'autorité externe n'est proposée qu'au courrier externe.
+        if ($tabdepot->origine !== 'externe' && $category === 'externe') {
+            return back()->withErrors(['destination_value' => "Un courrier interne ne peut pas être transmis à une autorité externe."])->withInput();
+        }
+
+        if ($category === 'externe' || $category === 'autre') {
+            // Autorité hors commune (Hakem, Wali, ministère...) ou "Autre"
+            // destinataire nommé librement (courrier interne) : texte libre,
+            // aucun compte de l'application derrière, rien d'autre à vérifier.
+            $value = trim((string) $value);
+            if ($value === '') {
+                return back()->withErrors(['destination_value' => $category === 'externe'
+                    ? "Veuillez préciser l'autorité externe destinataire."
+                    : 'Veuillez saisir le nom du destinataire.'])->withInput();
+            }
+
+            // Le courrier sort du circuit de la commune (personne ici ne le
+            // traitera) : il est clôturé directement avec la résolution
+            // "Transmise", l'autorité destinataire restant dans service_assigne
+            // pour l'affichage et le suivi. Aucune notification : pas de file.
+            $tabdepot->update([
+                'remarque_maire' => $request->remarque_maire,
+                'statut_circuit' => 'cloture',
+                'service_assigne' => $value,
+                'destination_type' => $category,
+                'resolution_service' => 'transmettre',
+                'vue_accueil' => false,
+            ]);
+
+            $this->logHistorique(
+                $tabdepot,
+                'fatou',
+                'cloture',
+                'Annotations du Maire : ' . $request->remarque_maire
+                    . ($category === 'externe' ? " — Transmise à l'autorité externe : " : ' — Transmise à : ') . $value
+            );
+
+            return back()->with('success', "Les annotations ont été enregistrées et le courrier transmis à : {$value}.");
+        }
+
         if ($category !== null) {
             // "service" (colonne) est l'identifiant de file de chaque compte à
             // la carte : le propre nom de la personne pour Adjoint au Maire/
-            // Chef de Service/Conseiller, ou le nom de la division elle-même
-            // (pas celui de son titulaire) pour Division.
+            // Chef de Service, le titre du poste pour un Conseiller.
             $validValues = $category === 'service'
                 ? Orientation::pluck('name')
                 : User::where('role_kind', $category)->pluck('service');
@@ -247,7 +279,7 @@ class CircuitController extends Controller
             'fatou',
             $destination ? 'service' : 'cloture',
             'Annotations du Maire : ' . $request->remarque_maire
-                . ($destination ? ' — Envoyée vers ' . $destination : ' — Classée sans destination concernée')
+                . ($destination ? ' — Envoyée vers : ' . $tabdepot->destinataireLabel() : ' — Classée sans destination concernée')
         );
 
         if ($destination) {
@@ -271,7 +303,7 @@ class CircuitController extends Controller
      * statut_circuit demandé (service = en cours, cloture = traitées), scopé
      * au service de l'utilisateur (sauf pour un admin qui voit tout), et à la
      * même recherche code/objet/téléphone des deux côtés. Sert aussi bien un
-     * service réel qu'un Adjoint au Maire/Conseiller/Division/Chef de
+     * service réel qu'un Adjoint au Maire/Conseiller/Chef de
      * Service : tous passent par cette même page.
      */
     private function serviceQuery(string $statutCircuit, $user, ?string $search)
@@ -381,15 +413,8 @@ class CircuitController extends Controller
             'resolution_service' => $request->resolution,
         ]);
 
-        $quiPrefix = match ($tabdepot->destination_type) {
-            'maire_adjoint' => "l'Adjoint au Maire",
-            'division' => 'la Division',
-            'chef_service' => 'le Chef de Service',
-            'conseiller' => 'le Conseiller',
-            default => 'le service',
-        };
-        $qui = $quiPrefix . ' ' . $tabdepot->service_assigne;
-        $this->logHistorique($tabdepot, 'service', 'cloture', $tabdepot->resolutionLabel() . ' par ' . $qui);
+        // Sans nom de personne (rang/titre/service), comme partout ailleurs.
+        $this->logHistorique($tabdepot, 'service', 'cloture', $tabdepot->resolutionLabel() . ' par : ' . $tabdepot->destinataireLabel());
 
         // La demande est traitée : la notification qui l'annonçait n'a plus
         // besoin d'apparaître comme "à traiter" dans la cloche du service.

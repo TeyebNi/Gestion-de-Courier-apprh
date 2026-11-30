@@ -222,8 +222,9 @@ class RolePermissionsTest extends TestCase
         $response->assertViewHas('serviceLabels', function ($labels) {
             return $labels->contains('Informatique') && ! $labels->contains('Adjoint au Maire');
         });
+        // Sans rang renseigné : libellé générique, jamais le nom.
         $response->assertViewHas('maireAdjointLabels', function ($labels) {
-            return $labels->contains('Zeroug');
+            return $labels->toArray() === ['Adjoint au Maire'];
         });
     }
 
@@ -253,7 +254,7 @@ class RolePermissionsTest extends TestCase
         $response->assertSee('Évolution des Courriers');
     }
 
-    public function test_admin_dashboard_workload_chart_groups_divisions_under_their_service_and_keeps_special_roles_separate(): void
+    public function test_admin_dashboard_workload_chart_groups_chefs_under_their_service_and_keeps_special_roles_separate(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);
 
@@ -261,23 +262,17 @@ class RolePermissionsTest extends TestCase
             'daterecp' => now()->format('Y-m-d'),
         ], $overrides));
 
-        // Deux demandes directement affectées au service Informatique.
+        // Trois demandes directement affectées au service Informatique.
+        $makeDepot(['statut_circuit' => 'service', 'destination_type' => 'service', 'service_assigne' => 'Informatique']);
         $makeDepot(['statut_circuit' => 'service', 'destination_type' => 'service', 'service_assigne' => 'Informatique']);
         $makeDepot(['statut_circuit' => 'service', 'destination_type' => 'service', 'service_assigne' => 'Informatique']);
 
-        // Une demande affectée à une Division qui dépend d'Informatique :
-        // doit être comptée avec le service, pas comme une barre à part.
-        User::factory()->create([
-            'role' => UserRole::User,
-            'role_kind' => 'division',
-            'division_of' => 'Informatique',
-            'name' => 'Agent de developpement local',
-            'service' => 'Agent de developpement local',
-        ]);
-        $makeDepot(['statut_circuit' => 'service', 'destination_type' => 'division', 'service_assigne' => 'Agent de developpement local']);
+        // Transmis hors circuit (autorité externe, "Autre") : la charge
+        // d'aucun service, donc absent de ce graphique.
+        $makeDepot(['statut_circuit' => 'cloture', 'destination_type' => 'externe', 'service_assigne' => 'Wali (Gouverneur)']);
+        $makeDepot(['statut_circuit' => 'cloture', 'destination_type' => 'autre', 'service_assigne' => 'Secrétaire Général']);
 
-        // Un Chef de Service d'Informatique : doit lui aussi être compté avec
-        // le service, comme une Division.
+        // Un Chef de Service d'Informatique : compté avec son service.
         User::factory()->create([
             'role' => UserRole::User,
             'role_kind' => 'chef_service',
@@ -288,9 +283,10 @@ class RolePermissionsTest extends TestCase
         $makeDepot(['statut_circuit' => 'service', 'destination_type' => 'chef_service', 'service_assigne' => 'Chef Informatique']);
 
         // Deux Adjoints au Maire différents : ne doivent pas apparaître dans
-        // le graphique global "Courriers par Service" (ni fondus dans une
-        // catégorie générique, ni comptés un par un) — seulement dans leur
-        // propre détail personne par personne, ci-dessous.
+        // le graphique global "Courriers par Service" — seulement dans leur
+        // propre détail, par rang (sans nom de personne), ci-dessous.
+        User::factory()->create(['role' => UserRole::User, 'role_kind' => 'maire_adjoint', 'name' => 'Zeroug', 'service' => 'Zeroug', 'ordre' => 1]);
+        User::factory()->create(['role' => UserRole::User, 'role_kind' => 'maire_adjoint', 'name' => 'Guiya', 'service' => 'Guiya', 'ordre' => 2]);
         $makeDepot(['statut_circuit' => 'service', 'destination_type' => 'maire_adjoint', 'service_assigne' => 'Zeroug']);
         $makeDepot(['statut_circuit' => 'service', 'destination_type' => 'maire_adjoint', 'service_assigne' => 'Zeroug']);
         $makeDepot(['statut_circuit' => 'service', 'destination_type' => 'maire_adjoint', 'service_assigne' => 'Guiya']);
@@ -310,7 +306,7 @@ class RolePermissionsTest extends TestCase
         // Détail individuel : un graphique séparé par Adjoint au Maire et par
         // Conseiller, pour voir la charge de chaque personne.
         $response->assertViewHas('maireAdjointLabels', function ($labels) {
-            return $labels->toArray() === ['Zeroug', 'Guiya'];
+            return $labels->toArray() === ['1er Adjoint au Maire', '2e Adjoint au Maire'];
         });
         $response->assertViewHas('maireAdjointCounts', function ($counts) {
             return $counts->toArray() === [2, 1];
@@ -324,14 +320,15 @@ class RolePermissionsTest extends TestCase
         $response->assertSee('Courriers par Adjoint au Maire');
         $response->assertSee('Courriers par Conseiller');
 
-        // Vue d'ensemble par étape : "Chez un service" (2 Informatique + 1
-        // Division + 1 Chef de Service = 4), Adjoint au Maire (3) et
-        // Conseiller (1) comptés à part, pas mélangés dans un seul bloc.
+        // Vue d'ensemble par étape : "Chez un service" (3 Informatique + 1
+        // Chef de Service = 4), Adjoint au Maire (3) et
+        // Conseiller (1) comptés à part, pas mélangés dans un seul bloc ; les
+        // 2 transmis hors circuit sont simplement clôturés.
         $response->assertViewHas('stageLabels', function ($labels) {
-            return $labels->toArray() === ['Chez un service', "Chez l'Adjoint au Maire", 'Chez le Conseiller'];
+            return $labels->toArray() === ['Chez un service', "Chez l'Adjoint au Maire", 'Chez le Conseiller', 'Clôturée'];
         });
         $response->assertViewHas('stageCounts', function ($counts) {
-            return $counts->toArray() === [4, 3, 1];
+            return $counts->toArray() === [4, 3, 1, 2];
         });
     }
 
@@ -470,7 +467,6 @@ class RolePermissionsTest extends TestCase
         ]);
         $demande = Tabdepot::create([
             'origine' => 'externe',
-            'type_expediteur' => 'institution',
             'origine_detail' => "Ministère de l'Intérieur",
             'objet' => 'Demande de raccordement eau',
             'daterecp' => '2026-08-01',
@@ -521,7 +517,7 @@ class RolePermissionsTest extends TestCase
     public static function otherSpecialKindsProvider(): array
     {
         return [
-            'Division' => ['division'],
+            'Chef de Service' => ['chef_service'],
             'Conseiller' => ['conseiller'],
         ];
     }

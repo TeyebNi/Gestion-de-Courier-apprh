@@ -55,7 +55,7 @@ class UserController extends Controller
 
     /**
      * "service" sert d'identifiant de file unique pour router les courriers
-     * (Tabdepot.service_assigne) : un Adjoint au Maire/Division/Chef de
+     * (Tabdepot.service_assigne) : un Adjoint au Maire/Chef de
      * Service/Conseiller dont le nom ou le titre de poste coïncide avec un
      * autre compte "à la carte" — ou avec un service réel (Orientation) —
      * partagerait silencieusement sa file avec lui. Rien ne l'empêchait
@@ -67,7 +67,7 @@ class UserController extends Controller
      * - un seul Chef de Service par service ;
      * - un seul rang (ordre d'affichage) par Adjoint au Maire / Conseiller
      *   (pas deux "Adjoint au Maire n° 1") ;
-     * - pas deux comptes avec le même identifiant de file (nom de Division,
+     * - pas deux comptes avec le même identifiant de file (
      *   titre de Conseiller, nom d'Adjoint/Chef de Service), ni un
      *   identifiant identique à un service existant.
      */
@@ -125,7 +125,7 @@ class UserController extends Controller
 
     /**
      * Le Cabinet de Maire oriente les courriers vers les Adjoints au Maire,
-     * Divisions, Chefs de Service et Conseillers : il peut gérer ces
+     * Chefs de Service et Conseillers : il peut gérer ces
      * comptes-là — et uniquement ceux-là — sans avoir les autres droits de
      * "Les Utilisateurs" (comptes Admin, Accueil, Cabinet, services).
      */
@@ -156,7 +156,7 @@ class UserController extends Controller
 
         if (! $allowed) {
             abort(403, auth()->user()->canAccessCabinet()
-                ? "Le Cabinet de Maire ne peut gérer que les comptes Adjoint au Maire, Division, Chef de Service et Conseiller."
+                ? "Le Cabinet de Maire ne peut gérer que les comptes Adjoint au Maire, Chef de Service et Conseiller."
                 : "Cette page est réservée aux administrateurs habilités à gérer les comptes.");
         }
     }
@@ -213,9 +213,9 @@ class UserController extends Controller
         $hasDisplayOrder = in_array($specialKind, User::rolesWithDisplayOrder());
 
         // Un compte "à la carte" (Adjoint au Maire/Chef de Service) a sa
-        // propre file individuelle identifiée par son propre nom. Une
-        // Division ou un Conseiller ont un titre de poste propre (ex:
-        // "Guichet Unique", "Conseiller chargé de l'informatique"),
+        // propre file individuelle identifiée par son propre nom. Un
+        // Conseiller a un titre de poste propre (ex:
+        // "Conseiller chargé de l'informatique"),
         // indépendant de la personne qui l'occupe : c'est ce titre, pas celui
         // de la personne, qui sert d'identifiant de file — pour qu'un
         // changement de titulaire ne change rien au routage.

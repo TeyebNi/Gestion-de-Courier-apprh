@@ -48,18 +48,6 @@ Historique du Courrier
                         <small class="text-muted d-block">Date de réception</small>
                         <strong>{{ $tabdepot->daterecpFormatted() }}</strong>
                     </div>
-                    @if($tabdepot->decision_maire)
-                    <div class="col-md-4 mb-3">
-                        <small class="text-muted d-block">Décision du Maire</small>
-                        <strong>
-                            @if($tabdepot->decision_maire === 'accepte')
-                                <span class="text-success">Acceptée</span>
-                            @else
-                                <span class="text-danger">Refusée</span>
-                            @endif
-                        </strong>
-                    </div>
-                    @endif
                     @if($tabdepot->remarque_maire)
                     <div class="col-md-8 mb-3">
                         <small class="text-muted d-block">Annotations du Maire</small>
@@ -68,8 +56,8 @@ Historique du Courrier
                     @endif
                     @if($tabdepot->service_assigne)
                     <div class="col-md-4 mb-3">
-                        <small class="text-muted d-block">Service assigné</small>
-                        <strong>{{ $tabdepot->service_assigne }}</strong>
+                        <small class="text-muted d-block">Destinataire</small>
+                        <strong>{{ $tabdepot->destinataireLabel() }}</strong>
                     </div>
                     @endif
                 </div>
