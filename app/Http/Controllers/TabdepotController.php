@@ -84,7 +84,13 @@ class TabdepotController extends Controller
 
         $mpdf = new \Mpdf\Mpdf([
             'mode' => 'utf-8',
-            'format' => 'A4',
+            // Petit reçu remis au déposant (A6 = 105 × 148 mm, un quart de
+            // A4) plutôt qu'une page entière.
+            'format' => 'A6',
+            'margin_left' => 5,
+            'margin_right' => 5,
+            'margin_top' => 5,
+            'margin_bottom' => 5,
             'default_font' => 'dejavusans',
             'autoScriptToLang' => true,
             'autoLangToFont' => true,

@@ -7,7 +7,7 @@
     <style>
         body {
             font-family: DejaVu Sans, sans-serif;
-            padding: 20px;
+            padding: 0;
             color: #000;
             font-weight: 700;
         }
@@ -26,64 +26,64 @@
 
         .header-table .fr {
             text-align: left;
-            font-size: 10px;
-            line-height: 1.5;
+            font-size: 7px;
+            line-height: 1.4;
             color: #000;
             font-weight: 700;
-            width: 38%;
-            padding-right: 10px;
+            width: 42%;
+            padding-right: 2px;
         }
 
         .header-table .ar {
             text-align: right;
-            font-size: 11px;
-            line-height: 1.7;
+            font-size: 8.5px;
+            line-height: 1.4;
             direction: rtl;
             color: #000;
             font-weight: 700;
-            width: 38%;
-            padding-left: 10px;
+            width: 42%;
+            padding-left: 2px;
         }
 
         .header-table .logo {
             text-align: center;
-            width: 24%;
+            width: 16%;
         }
 
         .header-table img {
-            width: 35px;
-            height: 35px;
+            width: 36px;
+            height: 36px;
         }
 
         hr {
             border: none;
             border-top: 1px solid #000;
-            margin: 8px 0 0 0;
+            margin: 6px 0 0 0;
         }
 
         .datetime {
             text-align: left;
-            font-size: 12px;
+            font-size: 10px;
             font-weight: 700;
             color: #000;
-            margin: 6px 0 20px 0;
+            margin: 4px 0 8px 0;
         }
 
         h1.title {
             text-align: center;
-            margin: 15px 0 30px 0;
-            font-size: 22px;
+            margin: 6px 0 12px 0;
+            font-size: 17px;
             color: #000;
         }
 
         h1.title .num {
             font-weight: 700;
-            font-size: 18px;
+            font-size: 13px;
         }
         .details {
             width: 100%;
-            margin-top: 20px;
-            margin-left: 10px;
+            margin-top: 6px;
+            margin-left: 0;
         }
 
         .details-table {
@@ -93,21 +93,21 @@
 
         .details-table td {
             border: none;
-            padding: 0 0 17px 0;
+            padding: 0 0 8px 0;
             vertical-align: top;
-            font-size: 16px;
+            font-size: 12px;
             color: #000;
             font-weight: 700;
         }
 
         .details-table .detail-label {
-            width: 180px;
+            width: 92px;
             font-weight: 700;
             white-space: nowrap;
         }
 
         .details-table .detail-sep {
-            width: 25px;
+            width: 10px;
             text-align: center;
             font-weight: 700;
         }
@@ -120,26 +120,26 @@
 
 
         .signature-block {
-            margin-top: 70px;
-            font-size: 15px;
+            margin-top: 18px;
+            font-size: 12px;
             color: #000;
-            margin-left: 10px;
+            margin-left: 0;
         }
 
         .signature-title {
             font-weight: 700;
-            margin-bottom: 8px;
+            margin-bottom: 5px;
         }
 
         .signature-user {
-            font-size: 15px;
+            font-size: 12px;
             font-weight: 700;
             color: #000;
         }
 
         .qr-block {
             text-align: center;
-            margin-top: 15px;
+            margin-top: 10px;
         }
 
     </style>
@@ -157,7 +157,7 @@
             </td>
 
             <td class="logo">
-                <img src="{{ public_path('images/logo-tvz.png') }}" alt="Logo" width="55" height="55" style="width:55px; height:55px;">
+                <img src="{{ public_path('images/logo-tvz.png') }}" alt="Logo" width="36" height="36" style="width:36px; height:36px;">
             </td>
 
             <td class="ar">
@@ -246,7 +246,7 @@
     </div>
 
     <div class="qr-block">
-        <barcode code="{{ str_pad($detailf->id, 6, '0', STR_PAD_LEFT) }}" type="QR" size="1" error="M" />
+        <barcode code="{{ str_pad($detailf->id, 6, '0', STR_PAD_LEFT) }}" type="QR" size="0.75" error="M" />
     </div>
 
 </body>
