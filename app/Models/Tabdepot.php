@@ -82,7 +82,12 @@ class Tabdepot extends Model
      */
     public function dernierHistorique()
     {
-        return $this->hasOne(DemandeHistorique::class, 'tabdepot_id')->latestOfMany();
+        // Seuls les vrais changements d'étape comptent : une simple note
+        // (informations modifiées, code corrigé...) a de_statut = vers_statut
+        // et ne doit pas remettre l'ancienneté à zéro.
+        return $this->hasOne(DemandeHistorique::class, 'tabdepot_id')->ofMany(['id' => 'max'], function ($q) {
+            $q->where(fn ($qq) => $qq->whereNull('de_statut')->orWhereColumn('de_statut', '!=', 'vers_statut'));
+        });
     }
 
     /**

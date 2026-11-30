@@ -255,6 +255,8 @@ class TabdepotController extends Controller
 
         DemandeHistorique::create([
             'tabdepot_id' => $tabdepot->id,
+            // Simple note, pas un changement d'étape (voir Tabdepot::dernierHistorique()).
+            'de_statut' => $tabdepot->statut_circuit,
             'vers_statut' => $tabdepot->statut_circuit,
             'user_id' => auth()->id(),
             'commentaire' => 'Informations du courrier modifiées par ' . auth()->user()->name . '.',

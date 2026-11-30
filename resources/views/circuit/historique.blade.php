@@ -89,7 +89,7 @@ Historique du Courrier
                         </span>
                         <span>
                             <strong>{{ $h->created_at->format('d/m/Y H:i') }}</strong>
-                            — {{ $h->de_statut ? \App\Models\Tabdepot::circuitStepLabel($h->de_statut) . ' → ' : '' }}{{ \App\Models\Tabdepot::circuitStepLabel($h->vers_statut) }}
+                            — {{ $h->de_statut && $h->de_statut !== $h->vers_statut ? \App\Models\Tabdepot::circuitStepLabel($h->de_statut) . ' → ' : '' }}{{ \App\Models\Tabdepot::circuitStepLabel($h->vers_statut) }}
                             @if($h->user)
                                 <span class="text-muted">(par {{ $h->user->name }})</span>
                             @endif

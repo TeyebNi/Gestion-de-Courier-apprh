@@ -763,6 +763,10 @@ class CircuitWorkflowTest extends TestCase
         $this->assertSame(20, $retard->fresh()->joursALEtape());
         $this->assertNull($clos->fresh()->joursALEtape());
 
+        // Une simple note (même étape) ne remet pas le compteur à zéro.
+        DemandeHistorique::create(['tabdepot_id' => $retard->id, 'de_statut' => 'service', 'vers_statut' => 'service', 'commentaire' => 'Code corrigé']);
+        $this->assertSame(20, $retard->fresh()->joursALEtape());
+
         $html = $this->actingAs($accueil)->get('/circuit/suivi')->assertOk()->getContent();
         $this->assertStringContainsString("aujourd'hui", html_entity_decode($html, ENT_QUOTES));
         $this->assertStringContainsString('badge-warning" title="À cette étape depuis 8 jours', $html);
