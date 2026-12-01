@@ -150,7 +150,7 @@
     </div>
 
     <div class="row">
-        <div class="col-lg-8">
+        <div class="col-lg-{{ $isPlainUser ? 12 : 8 }}">
             <div class="dash-card">
                 <div class="dash-card-head">
                     <div>
@@ -159,9 +159,10 @@
                     </div>
                 </div>
                 <div class="dash-chart"><canvas id="evolutionChart" role="img" aria-label="{{ __('Évolution des Courriers (6 derniers mois)') }}"></canvas></div>
-                <p class="dash-note">{{ __('Reçus : par date de réception. Départ : par date d\'envoi.') }}</p>
+                <p class="dash-note">{{ __($isCabinet ? 'Reçus au Cabinet : par date de réception. Départ : par date d\'envoi.' : 'Reçus : par date de réception. Départ : par date d\'envoi.') }}</p>
             </div>
         </div>
+        @unless($isPlainUser)
         <div class="col-lg-4">
             @include('partials.dashboard-barlist', [
                 'eyebrow' => 'Détail',
@@ -173,9 +174,12 @@
                 'lien' => $listeRoute ? fn ($label, $retard = false) => isset($clotureKeys[$label]) ? route($listeRoute, ['statut' => 'cloture', 'resolution' => $clotureKeys[$label]]) : null : null,
             ])
         </div>
+        @endunless
     </div>
 
+    @unless($isPlainUser)
     @include('partials.dashboard-workload-charts')
+    @endunless
 
     @if($isCabinet)
     <div class="dash-card">

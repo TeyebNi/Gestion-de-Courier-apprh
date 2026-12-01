@@ -451,24 +451,37 @@ class RolePermissionsTest extends TestCase
         $response->assertDontSee("Taux d'Acceptation", false);
     }
 
-    public function test_accueil_mini_dashboard_shows_the_workload_charts(): void
+    public function test_accueil_dashboard_shows_only_what_concerns_the_accueil(): void
     {
+        // La charge des services et les résolutions relèvent du pilotage
+        // (Cabinet, admin), pas du guichet.
         $accueil = User::factory()->create(['role' => UserRole::User]);
 
         Tabdepot::create(['daterecp' => now()->format('Y-m-d'), 'statut_circuit' => 'service', 'destination_type' => 'service', 'service_assigne' => 'Informatique']);
-        Tabdepot::create(['daterecp' => now()->format('Y-m-d'), 'statut_circuit' => 'service', 'destination_type' => 'conseiller', 'service_assigne' => 'Vall']);
+        Tabdepot::create(['daterecp' => now()->format('Y-m-d'), 'statut_circuit' => 'cloture', 'resolution_service' => 'traiter']);
 
         $response = $this->actingAs($accueil)->get('/');
 
         $response->assertOk();
-        $response->assertSee('Courriers par Service');
-        $response->assertSee('Courriers par Conseiller');
-        $response->assertViewHas('serviceLabels', function ($labels) {
-            return $labels->contains('Informatique') && ! $labels->contains('Conseiller');
-        });
-        $response->assertViewHas('conseillerLabels', function ($labels) {
-            return $labels->contains('Vall');
-        });
+        $response->assertDontSee('Courriers par Service');
+        $response->assertDontSee('Clôtures par Résolution');
+        $response->assertSee('Courriers par Étape du Circuit');
+        $response->assertSee('Évolution des Courriers');
+    }
+
+    public function test_cabinet_dashboard_ignores_courriers_not_yet_sent_to_it(): void
+    {
+        $cabinet = User::factory()->create(['role' => UserRole::Fatou]);
+
+        Tabdepot::create(['daterecp' => now()->format('Y-m-d')]); // encore à l'Accueil
+        Tabdepot::create(['daterecp' => now()->format('Y-m-d'), 'statut_circuit' => 'fatou']);
+
+        $response = $this->actingAs($cabinet)->get('/');
+
+        $response->assertOk();
+        $response->assertViewHas('stageLabels', fn ($labels) => ! $labels->contains("À l'accueil") && $labels->contains('Chez le Cabinet de Maire'));
+        // Le graphique ne compte que ce qui est parvenu au Cabinet.
+        $response->assertViewHas('monthCounts', fn ($counts) => end($counts) === 1);
     }
 
     public function test_accueil_mini_dashboard_shows_origine_badge(): void

@@ -9,12 +9,12 @@
     <div class="col-md-12">
         <div class="card">
             <div class="card-header">
-                <p class="category">
-                    Notifications
+                <h4 class="card-title mb-1"><i class="fas fa-bell" style="color: var(--ui-accent);"></i> {{ __('Notifications') }}</h4>
+                <p class="text-muted mb-0">
                     @if($userService)
-                        — <strong>{{ $userService }}</strong>
+                        {{ \App\Models\Tabdepot::traduireDestinataire($userService) }}
                     @elseif(auth()->user()->canAccessAllServices())
-                        — <strong>{{ __('Tous les services') }}</strong>
+                        {{ __('Tous les services') }}
                     @else
                         <span class="text-danger">{{ __('(aucun service ne vous est assigné, contactez un administrateur)') }}</span>
                     @endif

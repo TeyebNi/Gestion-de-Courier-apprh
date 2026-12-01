@@ -154,7 +154,7 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-warning" data-dismiss="modal" title="{{ __('Annuler') }}"><i class="now-ui-icons ui-1_simple-remove"></i></button>
-          <button type="submit" class="btn btn-success" title="{{ __('Oui, Supprimer') }}"><i class="now-ui-icons ui-1_check"></i></button>
+          <button type="submit" class="btn btn-danger" title="{{ __('Oui, Supprimer') }}" aria-label="{{ __('Oui, Supprimer') }}"><i class="fas fa-trash"></i></button>
         </div>
       </form>
     </div>

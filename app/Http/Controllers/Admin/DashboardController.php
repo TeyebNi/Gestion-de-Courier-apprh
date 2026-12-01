@@ -176,6 +176,21 @@ class DashboardController extends Controller
         return $jours->isEmpty() ? null : round($jours->avg(), 1);
     }
 
+    /**
+     * Parcours du courrier sans l'étape « À l'accueil » : pour le Cabinet,
+     * qui n'a pas à voir ce qui ne lui a pas encore été envoyé.
+     */
+    private function sansEtapeAccueil(array $data): array
+    {
+        $i = $data['stageLabels']->search("À l'accueil");
+        if ($i !== false) {
+            $data['stageLabels'] = $data['stageLabels']->forget($i)->values();
+            $data['stageCounts'] = $data['stageCounts']->forget($i)->values();
+        }
+
+        return $data;
+    }
+
     /** Une tuile de chiffre clé. */
     private function tuile(string $label, $valeur, string $icone, string $ton, ?string $url = null, ?string $aide = null): array
     {
@@ -232,8 +247,8 @@ class DashboardController extends Controller
                 'retardUrl' => route('circuit.fatou.index', ['retard' => 1]),
                 'listeRoute' => 'circuit.fatou.index',
                 'roleLabel' => 'Cabinet de Maire',
-            ] + $this->evolution(Tabdepot::query(), true)
-              + $this->workloadChartData(Tabdepot::whereNotNull('service_assigne')));
+            ] + $this->evolution(Tabdepot::where('statut_circuit', '!=', 'accueil'), true)
+              + $this->sansEtapeAccueil($this->workloadChartData(Tabdepot::whereNotNull('service_assigne'))));
         }
 
         // ----- Accueil (bureau d'ordre) -----
@@ -270,7 +285,7 @@ class DashboardController extends Controller
                 'listeRoute' => 'depot.index',
                 'roleLabel' => 'Accueil',
             ] + $this->evolution(Tabdepot::query(), true)
-              + $this->workloadChartData(Tabdepot::whereNotNull('service_assigne')));
+              + $this->stageAndClotureData());
         }
 
         // ----- Administrateur : toute la commune -----

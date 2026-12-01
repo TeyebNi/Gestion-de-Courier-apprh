@@ -42,24 +42,7 @@
             opacity: 0.85;
         }
 
-        /* Bordures verticales entre les colonnes de tous les tableaux de l'application */
-        .table th,
-        .table td {
-            border-right: 2px solid #adb5bd;
-            border-top: 2px solid #adb5bd;
-        }
-        .table th:last-child,
-        .table td:last-child {
-            border-right: none;
-        }
-        .table thead th {
-            border-top: 2px solid #adb5bd !important;
-            border-bottom: 2px solid #adb5bd !important;
-            border-right: 2px solid #adb5bd !important;
-        }
-        .table thead th:last-child {
-            border-right: none !important;
-        }
+        /* (Tableaux, boutons, cartes... : voir partials/ui-theme.) */
         /* ---- Interface en arabe : lecture de droite à gauche ---- */
         html[dir="rtl"] body,
         html[dir="rtl"] .btn,
@@ -72,8 +55,6 @@
         }
         html[dir="rtl"] body { text-align: right; }
         html[dir="rtl"] .table th, html[dir="rtl"] .table td { text-align: right; }
-        html[dir="rtl"] .table th:last-child, html[dir="rtl"] .table td:last-child { border-right: 2px solid #adb5bd; }
-        html[dir="rtl"] .table th:first-child, html[dir="rtl"] .table td:first-child { border-right: none; }
         html[dir="rtl"] .text-right { text-align: left !important; }
         html[dir="rtl"] .ml-2 { margin-left: 0 !important; margin-right: .5rem !important; }
         html[dir="rtl"] .mr-2 { margin-right: 0 !important; margin-left: .5rem !important; }
@@ -90,6 +71,7 @@
         /* Sélecteur de langue */
         .lang-switch { font-weight: 700; padding: 0.5rem 0.7rem; }
     </style>
+    @include('partials.ui-theme')
 </head>
 
 <body class="">

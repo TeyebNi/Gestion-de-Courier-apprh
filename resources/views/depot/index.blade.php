@@ -196,15 +196,6 @@
           <div class="text-danger small mt-1">{{ $message }}</div>
         @enderror
       </div>
-      <div class="form-group">
-        <label for="create_autres_pieces">{{ __('Autres documents (plusieurs possibles, optionnel)') }}</label>
-        <div class="custom-file">
-          <input type="file" multiple class="custom-file-input piece-jointe-input @error('autres_pieces') is-invalid @enderror @error('autres_pieces.*') is-invalid @enderror" id="create_autres_pieces" name="autres_pieces[]" accept=".jpg,.jpeg,.png,.pdf,.doc,.docx">
-          <label class="custom-file-label" for="create_autres_pieces" data-browse="{{ __('Parcourir') }}">{{ __('Choisir un ou plusieurs fichiers...') }}</label>
-        </div>
-        @error('autres_pieces')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
-        @error('autres_pieces.*')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
-      </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-warning" data-dismiss="modal" title="{{ __('Fermer') }}"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
@@ -287,16 +278,6 @@
           <div class="text-danger small mt-1">{{ $message }}</div>
         @enderror
       </div>
-      <div class="form-group">
-        <label for="edit_autres_pieces">{{ __('Autres documents (plusieurs possibles, optionnel)') }}</label>
-        <div class="custom-file">
-          <input type="file" multiple class="custom-file-input piece-jointe-input @error('autres_pieces') is-invalid @enderror @error('autres_pieces.*') is-invalid @enderror" id="edit_autres_pieces" name="autres_pieces[]" accept=".jpg,.jpeg,.png,.pdf,.doc,.docx">
-          <label class="custom-file-label" for="edit_autres_pieces" data-browse="{{ __('Parcourir') }}">{{ __('Choisir un ou plusieurs fichiers...') }}</label>
-        </div>
-        @error('autres_pieces')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
-        @error('autres_pieces.*')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
-      </div>
-        <small class="form-text text-muted mb-2">{{ __('Les documents déjà joints se consultent (et se retirent) depuis l\'historique du courrier.') }}</small>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-warning" data-dismiss="modal" title="{{ __('Fermer') }}"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
@@ -346,7 +327,7 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-warning" data-dismiss="modal" title="{{ __('Annuler') }}"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
-          <button type="submit" class="btn btn-success" title="{{ __('Oui, Supprimer') }}"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></button>
+          <button type="submit" class="btn btn-danger" title="{{ __('Oui, Supprimer') }}" aria-label="{{ __('Oui, Supprimer') }}"><i class="fas fa-trash"></i></button>
         </div>
       </form>
     </div>
@@ -385,7 +366,6 @@ $('#exampleModal-edit').on('show.bs.modal', function (event) {
     }
     $('#edit_piece_jointe').val('');
     $('#edit_piece_jointe').next('.custom-file-label').text(@json(__('Choisir un fichier (JPG, PNG ou PDF)...')));
-    $('#edit_autres_pieces').val('').next('.custom-file-label').text(@json(__('Choisir un ou plusieurs fichiers...')));
 });
 
 $('#exampleModal-delete').on('show.bs.modal', function (event) {

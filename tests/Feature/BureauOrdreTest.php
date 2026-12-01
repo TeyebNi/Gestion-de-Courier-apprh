@@ -171,47 +171,6 @@ class BureauOrdreTest extends TestCase
         $this->actingAs($autre)->get("/pieces-jointes/{$piece->id}")->assertForbidden();
     }
 
-    // ---- Documents multiples au dépôt ----
-
-    public function test_accueil_can_attach_several_documents_and_remove_one_while_at_accueil(): void
-    {
-        $accueil = $this->accueil();
-
-        $this->actingAs($accueil)->post('/depot', [
-            'origine' => 'externe',
-            'objet' => 'Dossier complet',
-            'autres_pieces' => [
-                UploadedFile::fake()->create('cni.pdf', 20, 'application/pdf'),
-                UploadedFile::fake()->image('plan.jpg'),
-            ],
-        ])->assertRedirect();
-
-        $courrier = Tabdepot::where('objet', 'Dossier complet')->sole();
-        $this->assertSame(2, $courrier->piecesJointes()->count());
-        $this->assertSame(2, $courrier->nombreDocuments());
-
-        $piece = $courrier->piecesJointes()->first();
-        $this->actingAs($accueil)->get("/pieces-jointes/{$piece->id}")->assertOk();
-
-        $this->actingAs($accueil)->delete("/pieces-jointes/{$piece->id}")->assertRedirect();
-        $this->assertSame(1, $courrier->piecesJointes()->count());
-        Storage::disk('local')->assertMissing($piece->chemin);
-
-        // Une fois le courrier parti au Cabinet, ses documents ne se retirent plus.
-        $courrier->update(['statut_circuit' => 'fatou']);
-        $reste = $courrier->piecesJointes()->sole();
-        $this->actingAs($accueil)->delete("/pieces-jointes/{$reste->id}")->assertForbidden();
-    }
-
-    public function test_too_many_documents_are_refused(): void
-    {
-        $fichiers = array_map(fn ($i) => UploadedFile::fake()->create("f{$i}.pdf", 1, 'application/pdf'), range(1, PieceJointe::NOMBRE_MAX + 1));
-
-        $this->actingAs($this->accueil())->post('/depot', ['origine' => 'externe', 'autres_pieces' => $fichiers])
-            ->assertSessionHasErrors('autres_pieces');
-        $this->assertSame(0, Tabdepot::count());
-    }
-
     // ---- Mon compte ----
 
     public function test_a_user_can_change_their_own_password(): void

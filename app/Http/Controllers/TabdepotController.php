@@ -177,16 +177,11 @@ class TabdepotController extends Controller
             'tel' => ['nullable', 'regex:/^[234]\d{7}$/'],
             'nni' => ['nullable', 'string', 'max:30'],
             'piece_jointe' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
-            'autres_pieces' => ['nullable', 'array', 'max:' . PieceJointe::NOMBRE_MAX],
-            'autres_pieces.*' => PieceJointe::REGLE,
         ], [
             'origine.required' => __('L\'origine est obligatoire.'),
             'tel.regex' => __('Le téléphone doit contenir 8 chiffres et commencer par 2, 3 ou 4.'),
             'piece_jointe.mimes' => __('La pièce jointe doit être une image (JPG, PNG) ou un PDF.'),
             'piece_jointe.max' => __('La pièce jointe ne doit pas dépasser 10 Mo.'),
-            'autres_pieces.max' => __('Au plus :nombre_max documents supplémentaires.', ['nombre_max' => PieceJointe::NOMBRE_MAX]),
-            'autres_pieces.*.mimes' => __('Les documents supplémentaires doivent être des images (JPG, PNG), des PDF ou des fichiers Word.'),
-            'autres_pieces.*.max' => __('Chaque document supplémentaire ne doit pas dépasser 10 Mo.'),
         ]);
 
         $demande = Tabdepot::create([
@@ -205,8 +200,6 @@ class TabdepotController extends Controller
         // (unique et sans coordination requise, même en cas de saisies
         // simultanées) plutôt que saisi manuellement par l'accueil.
         $demande->update(['reference' => sprintf('%03d', $demande->id)]);
-
-        PieceJointe::enregistrer($demande, $request->file('autres_pieces'), 'original');
 
         DemandeHistorique::create([
             'tabdepot_id' => $demande->id,
@@ -234,16 +227,11 @@ class TabdepotController extends Controller
             'tel' => ['nullable', 'regex:/^[234]\d{7}$/'],
             'nni' => ['nullable', 'string', 'max:30'],
             'piece_jointe' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
-            'autres_pieces' => ['nullable', 'array', 'max:' . PieceJointe::NOMBRE_MAX],
-            'autres_pieces.*' => PieceJointe::REGLE,
         ], [
             'origine.required' => __('L\'origine est obligatoire.'),
             'tel.regex' => __('Le téléphone doit contenir 8 chiffres et commencer par 2, 3 ou 4.'),
             'piece_jointe.mimes' => __('La pièce jointe doit être une image (JPG, PNG) ou un PDF.'),
             'piece_jointe.max' => __('La pièce jointe ne doit pas dépasser 10 Mo.'),
-            'autres_pieces.max' => __('Au plus :nombre_max documents supplémentaires.', ['nombre_max' => PieceJointe::NOMBRE_MAX]),
-            'autres_pieces.*.mimes' => __('Les documents supplémentaires doivent être des images (JPG, PNG), des PDF ou des fichiers Word.'),
-            'autres_pieces.*.max' => __('Chaque document supplémentaire ne doit pas dépasser 10 Mo.'),
         ]);
 
         $piece_jointe = $tabdepot->piece_jointe;
@@ -264,8 +252,6 @@ class TabdepotController extends Controller
             'nni' => $request->nni,
             'piece_jointe' => $piece_jointe,
         ]);
-
-        PieceJointe::enregistrer($tabdepot, $request->file('autres_pieces'), 'original');
 
         DemandeHistorique::create([
             'tabdepot_id' => $tabdepot->id,
