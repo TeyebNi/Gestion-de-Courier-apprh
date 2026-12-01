@@ -71,4 +71,3 @@
     <tr><td colspan="5" style="{{ $td }} color:#777;">{{ __('Aucun courrier orienté vers un destinataire.') }}</td></tr>
     @endforelse
 </table>
-<p style="font-size:10px; color:#777; margin-top:6px;">{{ __('« En cours » et « En retard » : situation au :date.', ['date' => $genereLe->format('d/m/Y H:i')]) }} {{ __('Délai = de l\'enregistrement à l\'Accueil jusqu\'à la clôture.') }}</p>

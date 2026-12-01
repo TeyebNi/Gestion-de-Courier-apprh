@@ -100,7 +100,6 @@ class RapportController extends Controller
             'parEtape' => Tabdepot::where('statut_circuit', '!=', 'cloture')
                 ->selectRaw('statut_circuit, count(*) as total')->groupBy('statut_circuit')->pluck('total', 'statut_circuit'),
             'parDestinataire' => $parDestinataire,
-            'genereLe' => now(),
         ];
     }
 
