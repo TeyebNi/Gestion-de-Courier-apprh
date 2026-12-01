@@ -6,6 +6,8 @@
 
 @section('content')
 
+@include('partials.filtres-actifs', ['route' => 'circuit.suivi'])
+
 <div class="row">
     <div class="col-md-12">
         <div class="card">
@@ -14,6 +16,8 @@
                     {{ __('Suivi des Courriers') }}
                 </h4>
                 <form method="GET" action="{{ route('circuit.suivi') }}" class="form-inline">
+                        @foreach(request()->only(\App\Models\Tabdepot::FILTRES_TABLEAU_DE_BORD) as $cle => $valeur)<input type="hidden" name="{{ $cle }}" value="{{ $valeur }}">@endforeach
+
                     <select name="statut" class="form-control form-control-sm mr-2" onchange="this.form.submit()">
                         <option value="">{{ __('Tous les statuts') }}</option>
                         <option value="fatou" @selected($statut === 'fatou')>{{ __(\App\Models\Tabdepot::circuitStepLabel('fatou')) }}</option>
@@ -21,6 +25,7 @@
                         <option value="maire_adjoint" @selected($statut === 'maire_adjoint')>{{ __('Chez l\'Adjoint au Maire') }}</option>
                         <option value="conseiller" @selected($statut === 'conseiller')>{{ __('Chez le Conseiller') }}</option>
                         <option value="externe" @selected($statut === 'externe')>{{ __('Transmise (autorité externe ou autre)') }}</option>
+                        <option value="en_cours" @selected($statut === 'en_cours')>{{ __('En cours (non clôturés)') }}</option>
                         <option value="cloture" @selected($statut === 'cloture')>{{ __('Clôturée') }}</option>
                     </select>
                     <div class="input-group input-group-sm">
@@ -31,7 +36,7 @@
                     </div>
                     <button type="submit" class="btn btn-primary btn-sm ml-2" title="{{ __('Rechercher') }}" aria-label="{{ __('Rechercher') }}"><i class="fas fa-search"></i></button>
                 </form>
-                <a href="{{ route('circuit.suivi.export', ['search' => $search, 'statut' => $statut]) }}" class="btn btn-success btn-sm ml-2" title="{{ __('Exporter en Excel') }}"><i class="fas fa-file-excel"></i></a>
+                <a href="{{ route('circuit.suivi.export', request()->query()) }}" class="btn btn-success btn-sm ml-2" title="{{ __('Exporter en Excel') }}"><i class="fas fa-file-excel"></i></a>
             </div>
             <div class="card-body">
                 <div class="table-responsive">

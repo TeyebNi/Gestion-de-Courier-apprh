@@ -142,9 +142,10 @@ class CircuitController extends Controller
         // Petite file d'attente courte, une carte détaillée par demande :
         // 2 par page pour rester lisible sans trop défiler.
         $aEnvoyer = $this->fatouSearch(Tabdepot::with('dernierHistorique')->where('statut_circuit', 'fatou'), $search)
+            ->when($request->boolean('retard'), fn ($q) => $q->enRetard())
             ->orderByDesc('id')
             ->paginate(2, ['*'], 'a_envoyer_page')
-            ->appends(['search' => $search, 'statut' => $statut]);
+            ->withQueryString();
         $orientations = Orientation::orderBy('name')->get();
         // Proposés mais non sélectionnables : services sans aucun compte pour
         // recevoir le courrier (voir Orientation::namesWithDestinataire()).
@@ -178,10 +179,11 @@ class CircuitController extends Controller
         // Demandes, pour retrouver une demande précise parmi les annotées.
         $dejaAnnotees = $this->fatouSearch(Tabdepot::whereNotNull('remarque_maire'), $search)
             ->filterByStatut($statut)
+            ->filtresTableauDeBord($request->only(['destinataire', 'resolution', 'mois', 'cloture']))
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
             ->paginate(10, ['*'], 'annotees_page')
-            ->appends(['search' => $search, 'statut' => $statut]);
+            ->withQueryString();
 
         $filesDeCopie = $this->filesDeCopie();
 
@@ -205,6 +207,7 @@ class CircuitController extends Controller
         // à l'écran une fois ce statut choisi.
         $demandes = $this->fatouSearch(Tabdepot::whereNotNull('remarque_maire'), $search)
             ->filterByStatut($statut)
+            ->filtresTableauDeBord($request->only(['destinataire', 'resolution', 'mois', 'cloture']))
             ->get();
 
         if (! $statut) {
@@ -413,16 +416,18 @@ class CircuitController extends Controller
         $statut = $request->statut;
 
         $demandes = $this->serviceQuery('service', $user, $search)->with('dernierHistorique')->withCount('piecesJointes')
+            ->filtresTableauDeBord($request->only(['retard', 'mois']))
             ->orderByDesc('id')
             ->paginate(10, ['*'], 'demandes_page')
-            ->appends(['search' => $search, 'statut' => $statut]);
+            ->withQueryString();
 
         $demandesTraitees = $this->serviceQuery('cloture', $user, $search)
             ->when($statut, fn ($q) => $q->where('resolution_service', $statut))
+            ->filtresTableauDeBord($request->only(['cloture', 'mois']))
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
             ->paginate(10, ['*'], 'traitees_page')
-            ->appends(['search' => $search, 'statut' => $statut]);
+            ->withQueryString();
 
         // Courriers reçus en copie, pour information (lecture seule).
         $enCopie = $user->fileKeys() === []
@@ -434,7 +439,7 @@ class CircuitController extends Controller
                     ->orWhere('tel', 'like', "%{$search}%")))
                 ->orderByDesc('id')
                 ->paginate(10, ['*'], 'copies_page')
-                ->appends(['search' => $search, 'statut' => $statut]);
+                ->withQueryString();
 
         return view('circuit.service', compact('demandes', 'demandesTraitees', 'enCopie', 'search', 'statut'));
     }
@@ -461,10 +466,18 @@ class CircuitController extends Controller
         // filtre choisi.
         $demandes = $this->serviceQuery('cloture', $user, $search)
             ->when($statut, fn ($q) => $q->where('resolution_service', $statut))
+            ->filtresTableauDeBord($request->only(['cloture', 'mois']))
             ->get();
 
-        if (! $statut) {
-            $demandes = $this->serviceQuery('service', $user, $search)->get()->merge($demandes);
+        // Filtre « en retard » : seulement les en cours ; « clôturés ce
+        // mois » : seulement les traités — comme à l'écran.
+        if ($request->boolean('retard')) {
+            $demandes = collect();
+        }
+        if (! $statut && ! $request->filled('cloture')) {
+            $demandes = $this->serviceQuery('service', $user, $search)
+                ->filtresTableauDeBord($request->only(['retard', 'mois']))
+                ->get()->merge($demandes);
         }
 
         $demandes = $demandes->sortByDesc('updated_at')->values();
@@ -587,6 +600,7 @@ class CircuitController extends Controller
     {
         return Tabdepot::where('statut_circuit', '!=', 'accueil')
             ->filterByStatut($statut)
+            ->filtresTableauDeBord(request()->only(Tabdepot::FILTRES_TABLEAU_DE_BORD))
             ->when($search, function ($q) use ($search) {
                 $q->where(function ($sub) use ($search) {
                     $sub->where('objet', 'like', "%{$search}%")

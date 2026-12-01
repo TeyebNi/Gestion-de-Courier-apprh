@@ -3,71 +3,81 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\CourrierCopie;
+use App\Models\CourrierDepart;
 use App\Models\DemandeHistorique;
 use App\Models\Tabdepot;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 
+/**
+ * Tableau de bord, adapté à chaque profil :
+ * - admin : vue d'ensemble de toute la commune ;
+ * - Accueil (bureau d'ordre) : dépôts, envois au Cabinet, courrier départ ;
+ * - Cabinet de Maire : file d'annotations et orientation du courrier ;
+ * - destinataire (service, Adjoint, Conseiller) : sa propre file.
+ *
+ * Chaque profil reçoit des « tuiles » (chiffres clés cliquables), l'alerte
+ * des retards qui le concernent, l'évolution sur 6 mois et ses listes.
+ */
 class DashboardController extends Controller
 {
     /**
-     * Répartition des demandes assignées, pour les cartes "Demandes par
-     * Service" : service_assigne contient soit le nom d'un service, soit le
-     * identifiant d'un Adjoint au Maire/Chef de Service/Conseiller. Chaque
-     * Chef de Service est regroupé dans le service dont il dépend ; les
-     * Adjoints au Maire (par rang, sans nom) et les Conseillers (par titre)
-     * ont leur propre section. Les courriers transmis hors circuit (autorité
-     * externe, "Autre") ne sont la charge d'aucun service : ignorés ici.
+     * Charge par destinataire, pour les listes « Courriers par Service /
+     * Adjoint au Maire / Conseiller » : courriers EN COURS chez chacun (ce
+     * qu'il a réellement sur son bureau), et combien sont en retard. Chaque
+     * Chef de Service est regroupé dans son service ; les Adjoints au Maire
+     * sont désignés par leur rang, jamais par leur nom. Les courriers
+     * transmis hors circuit (autorité externe, « Autre ») ne sont la charge
+     * d'aucun service : ignorés.
      */
     private function workloadChartData($assignedQuery): array
     {
         $chefParents = User::where('role_kind', 'chef_service')->pluck('division_of', 'service');
         $adjointRanks = User::where('role_kind', 'maire_adjoint')->pluck('ordre', 'service');
+        $enRetardIds = Tabdepot::enRetard()->where('statut_circuit', 'service')->pluck('id')->flip();
 
-        $serviceCountsMap = [];
-        $maireAdjointCountsMap = [];
-        $conseillerCountsMap = [];
-        foreach ($assignedQuery->get(['service_assigne', 'destination_type']) as $d) {
+        $maps = ['service' => [], 'maire_adjoint' => [], 'conseiller' => []];
+        $retards = ['service' => [], 'maire_adjoint' => [], 'conseiller' => []];
+
+        foreach ((clone $assignedQuery)->where('statut_circuit', 'service')->get(['id', 'service_assigne', 'destination_type']) as $d) {
             if (in_array($d->destination_type, ['externe', 'autre'], true)) {
                 continue;
             }
-            if ($d->destination_type === 'maire_adjoint') {
-                $key = Tabdepot::adjointLabel($adjointRanks[$d->service_assigne] ?? null);
-                $maireAdjointCountsMap[$key] = ($maireAdjointCountsMap[$key] ?? 0) + 1;
-                continue;
-            }
-            if ($d->destination_type === 'conseiller') {
-                $conseillerCountsMap[$d->service_assigne] = ($conseillerCountsMap[$d->service_assigne] ?? 0) + 1;
-                continue;
-            }
-            $label = match ($d->destination_type) {
-                'chef_service' => $chefParents[$d->service_assigne] ?? $d->service_assigne,
-                default => $d->service_assigne,
+            [$groupe, $label] = match ($d->destination_type) {
+                'maire_adjoint' => ['maire_adjoint', Tabdepot::adjointLabel($adjointRanks[$d->service_assigne] ?? null)],
+                'conseiller' => ['conseiller', $d->service_assigne],
+                'chef_service' => ['service', $chefParents[$d->service_assigne] ?? $d->service_assigne],
+                default => ['service', $d->service_assigne],
             };
-            $serviceCountsMap[$label] = ($serviceCountsMap[$label] ?? 0) + 1;
+            $maps[$groupe][$label] = ($maps[$groupe][$label] ?? 0) + 1;
+            if (isset($enRetardIds[$d->id])) {
+                $retards[$groupe][$label] = ($retards[$groupe][$label] ?? 0) + 1;
+            }
         }
-        // Pas de troncature à 8 : chaque service compte, même les plus petits.
-        arsort($serviceCountsMap);
-        arsort($maireAdjointCountsMap);
-        arsort($conseillerCountsMap);
+        // Les plus chargés d'abord ; aucune troncature : chaque service compte.
+        foreach ($maps as &$m) {
+            arsort($m);
+        }
+        unset($m);
 
         return [
-            'serviceLabels' => collect(array_keys($serviceCountsMap)),
-            'serviceCounts' => collect(array_values($serviceCountsMap)),
-            'maireAdjointLabels' => collect(array_keys($maireAdjointCountsMap)),
-            'maireAdjointCounts' => collect(array_values($maireAdjointCountsMap)),
-            'conseillerLabels' => collect(array_keys($conseillerCountsMap)),
-            'conseillerCounts' => collect(array_values($conseillerCountsMap)),
+            'serviceLabels' => collect(array_keys($maps['service'])),
+            'serviceCounts' => collect(array_values($maps['service'])),
+            'serviceRetards' => $retards['service'],
+            'maireAdjointLabels' => collect(array_keys($maps['maire_adjoint'])),
+            'maireAdjointCounts' => collect(array_values($maps['maire_adjoint'])),
+            'maireAdjointRetards' => $retards['maire_adjoint'],
+            'conseillerLabels' => collect(array_keys($maps['conseiller'])),
+            'conseillerCounts' => collect(array_values($maps['conseiller'])),
+            'conseillerRetards' => $retards['conseiller'],
         ] + $this->stageAndClotureData();
     }
 
     /**
-     * Répartition de toutes les demandes (pas seulement celles déjà
-     * assignées à un service) par étape du circuit — en distinguant, au
-     * stade "chez un service", les trois destinations possibles (service,
-     * Adjoint au Maire, Conseiller) plutôt qu'un unique bloc "en circuit" —
-     * et, pour les demandes clôturées, un détail par type de résolution.
+     * Où se trouvent les courriers (trajet réel : Accueil → Cabinet →
+     * destinataires → clôture), et le détail des clôtures par résolution.
      */
     private function stageAndClotureData(): array
     {
@@ -87,14 +97,12 @@ class DashboardController extends Controller
             };
             $stageCountsMap[$label] = ($stageCountsMap[$label] ?? 0) + $row->c;
         }
-        // Ordre fixe (le trajet réel de la demande), pas trié par valeur.
-        $orderedStageCountsMap = [];
+        $ordered = [];
         foreach ($stageOrder as $label) {
             if (isset($stageCountsMap[$label])) {
-                $orderedStageCountsMap[$label] = $stageCountsMap[$label];
+                $ordered[$label] = $stageCountsMap[$label];
             }
         }
-        $stageCountsMap = $orderedStageCountsMap;
 
         $clotureLabels = ['traiter' => 'Traitées', 'classer' => 'Classées', 'convoquer' => 'Convoquées', 'transmettre' => 'Transmises (hors circuit)'];
         $clotureCountsMap = [];
@@ -102,167 +110,243 @@ class DashboardController extends Controller
             ->selectRaw('resolution_service, count(*) as c')
             ->groupBy('resolution_service')
             ->pluck('c', 'resolution_service') as $key => $c) {
-            $clotureCountsMap[$clotureLabels[$key] ?? 'Non précisée'] = $c;
+            $label = $clotureLabels[$key] ?? 'Non précisée';
+            $clotureCountsMap[$label] = ($clotureCountsMap[$label] ?? 0) + $c;
+        }
+        arsort($clotureCountsMap);
+
+        $clotureKeys = [];
+        foreach ($clotureLabels as $key => $label) {
+            $clotureKeys[$label] = $key;
         }
 
         return [
-            'stageLabels' => collect(array_keys($stageCountsMap)),
-            'stageCounts' => collect(array_values($stageCountsMap)),
+            'clotureKeys' => $clotureKeys,
+            'stageLabels' => collect(array_keys($ordered)),
+            'stageCounts' => collect(array_values($ordered)),
             'clotureLabels' => collect(array_keys($clotureCountsMap)),
             'clotureCounts' => collect(array_values($clotureCountsMap)),
         ];
+    }
+
+    /**
+     * Évolution sur 6 mois : courriers reçus (date de réception) et, si
+     * demandé, courriers départ. Mois affichés dans la langue de l'interface.
+     */
+    private function evolution($arriveesQuery, bool $avecDeparts): array
+    {
+        $months = [];
+        $monthKeys = [];
+        $arrivees = [];
+        $departs = [];
+        for ($i = 5; $i >= 0; $i--) {
+            $date = Carbon::now()->startOfMonth()->subMonths($i);
+            $months[] = $date->copy()->locale(app()->getLocale())->translatedFormat('M Y');
+            $monthKeys[] = $date->format('Y-m');
+            $arrivees[] = (clone $arriveesQuery)->whereYear('daterecp', $date->year)->whereMonth('daterecp', $date->month)->count();
+            if ($avecDeparts) {
+                $departs[] = CourrierDepart::whereYear('date_envoi', $date->year)->whereMonth('date_envoi', $date->month)->count();
+            }
+        }
+
+        return [
+            'months' => $months,
+            'monthKeys' => $monthKeys,
+            'monthCounts' => $arrivees,
+            'departCounts' => $avecDeparts ? $departs : null,
+        ];
+    }
+
+    /**
+     * Délai moyen de traitement (jours, de l'enregistrement à la clôture)
+     * des courriers clôturés ces 90 derniers jours — éventuellement limité
+     * aux files d'un destinataire.
+     */
+    private function delaiMoyen(?array $fileKeys = null): ?float
+    {
+        $jours = DemandeHistorique::where('vers_statut', 'cloture')
+            ->where(fn ($q) => $q->whereNull('de_statut')->orWhere('de_statut', '!=', 'cloture'))
+            ->where('created_at', '>=', now()->subDays(90))
+            ->whereHas('tabdepot', fn ($q) => $fileKeys === null ? $q : $q->whereIn('service_assigne', $fileKeys))
+            ->with('tabdepot:id,created_at')
+            ->get()
+            ->unique('tabdepot_id')
+            ->map(fn ($h) => max(0, $h->tabdepot->created_at->diffInDays($h->created_at)));
+
+        return $jours->isEmpty() ? null : round($jours->avg(), 1);
+    }
+
+    /** Une tuile de chiffre clé. */
+    private function tuile(string $label, $valeur, string $icone, string $ton, ?string $url = null, ?string $aide = null): array
+    {
+        return compact('label', 'valeur', 'icone', 'ton', 'url', 'aide');
     }
 
     public function index(Request $request)
     {
         $user = auth()->user();
         $isAdmin = $user->isAdmin();
-        $isCabinet = !$isAdmin && $user->isFatou();
-        // Un admin restreint (ex: Accueil, qui n'a ni Cabinet, ni l'accès à toutes
-        // les services) reçoit le dashboard minimal plutôt que la vue admin
-        // complète, cohérent avec ce qu'il peut réellement voir ailleurs. Manquer
-        // uniquement "can_manage_users" ne doit pas dégrader le dashboard : ça ne
-        // change rien à ce qu'il peut voir en matière de demandes/circuit.
-        $isPlainUser = (!$isAdmin && !$isCabinet && empty($user->service))
+        $isCabinet = ! $isAdmin && $user->isFatou();
+        // Un admin restreint (ex : Accueil, sans Cabinet ni accès à tous les
+        // services) a le tableau de bord de l'Accueil. Manquer seulement
+        // can_manage_users ne change rien à ce qu'il voit du courrier.
+        $isPlainUser = (! $isAdmin && ! $isCabinet && empty($user->service))
             || ($isAdmin && ! $user->canAccessCabinet() && ! $user->canAccessAllServices());
 
-        // ----- Cabinet de Maire : dashboard minimal centré sur sa file d'attente -----
+        $debutMois = now()->startOfMonth();
+        $moisCourant = $debutMois->format('Y-m');
+        $departUrl = route('depart.index', ['mois' => $moisCourant]);
+        $departsMois = CourrierDepart::where('date_envoi', '>=', $debutMois->toDateString())->count();
+        $actions = [];
+
+        // ----- Cabinet de Maire -----
         if ($isCabinet) {
             $pendingCount = Tabdepot::where('statut_circuit', 'fatou')->count();
-            $recentQueue = Tabdepot::where('statut_circuit', 'fatou')
-                ->orderByDesc('id')
-                ->limit(8)
-                ->get();
-            $queueRoute = route('circuit.fatou.index');
-            $queueLabel = "En attente d'annotations";
+            $retardCount = Tabdepot::enRetard()->where('statut_circuit', 'fatou')->count();
+            // Chaque annotation saisie est journalisée depuis l'étape « fatou ».
+            $annotees = DemandeHistorique::where('de_statut', 'fatou')->whereIn('vers_statut', ['service', 'cloture']);
+            $totalAnnotees = (clone $annotees)->count();
+            $annoteesMois = (clone $annotees)->where('created_at', '>=', $debutMois)->count();
 
-            // Chaque annotation saisie (avec ou sans service concerné) est
-            // journalisée depuis le statut "fatou" : un compte simple du travail
-            // accompli, sans rien exposer de plus que ce qui concerne le Cabinet.
-            $totalAnnotees = DemandeHistorique::where('de_statut', 'fatou')
-                ->whereIn('vers_statut', ['service', 'cloture'])
-                ->count();
+            $tuiles = [
+                $this->tuile("En attente d'annotations", $pendingCount, 'fa-inbox', 'blue', route('circuit.fatou.index'), 'Portez-les au Maire'),
+                $this->tuile('En retard', $retardCount, 'fa-exclamation-triangle', 'critical', route('circuit.fatou.index', ['retard' => 1]), 'En attente depuis plus de :jours jours'),
+                $this->tuile('Annotées', $totalAnnotees, 'fa-pen-nib', 'aqua', route('circuit.fatou.index') . '#annotees', ':n ce mois-ci'),
+                $this->tuile('Courriers départ', $departsMois, 'fa-paper-plane', 'orange', $departUrl, 'Envoyés ce mois-ci'),
+            ];
+            $tuiles[2]['aideParams'] = ['n' => $annoteesMois];
 
-            // Le Cabinet décide de la destination de chaque demande : lui
-            // montrer la répartition globale l'aide à voir où son travail
-            // atterrit, comme pour l'admin.
-            $workload = $this->workloadChartData(Tabdepot::whereNotNull('service_assigne'));
+            // Les plus anciennes d'abord : ce sont elles qu'il faut porter au Maire.
+            $recentQueue = Tabdepot::with('dernierHistorique')->where('statut_circuit', 'fatou')->orderBy('id')->limit(8)->get();
+
+            $actions = [
+                ['Circuit - Cabinet de Maire', 'fa-inbox', route('circuit.fatou.index')],
+                ['Courrier Départ', 'fa-paper-plane', route('depart.index')],
+                ['Rapport mensuel', 'fa-chart-bar', route('rapports.index')],
+            ];
 
             return view('admin.dashboard', compact(
-                'isAdmin',
-                'isPlainUser',
-                'isCabinet',
-                'pendingCount',
-                'recentQueue',
-                'queueRoute',
-                'queueLabel',
-                'totalAnnotees'
-            ) + $workload);
+                'isAdmin', 'isPlainUser', 'isCabinet', 'pendingCount', 'totalAnnotees', 'recentQueue', 'tuiles', 'actions', 'retardCount'
+            ) + [
+                'queueLabel' => "En attente d'annotations",
+                'retardUrl' => route('circuit.fatou.index', ['retard' => 1]),
+                'listeRoute' => 'circuit.fatou.index',
+                'roleLabel' => 'Cabinet de Maire',
+            ] + $this->evolution(Tabdepot::query(), true)
+              + $this->workloadChartData(Tabdepot::whereNotNull('service_assigne')));
         }
 
-        // ----- Utilisateur simple (pas de service) : dashboard minimal -----
+        // ----- Accueil (bureau d'ordre) -----
         if ($isPlainUser) {
-            $totalDemandesToday = Tabdepot::whereDate('daterecp', Carbon::today())->count();
-            $totalDemandesWeek = Tabdepot::whereBetween('daterecp', [
-                Carbon::now()->startOfWeek(), Carbon::now()->endOfWeek(),
-            ])->count();
-            $totalDemandesAll = Tabdepot::count();
             $totalEnAttenteEnvoi = Tabdepot::where('statut_circuit', 'accueil')->count();
+            $retardCount = Tabdepot::enRetard()->where('statut_circuit', 'accueil')->count();
             $totalCorbeille = Tabdepot::onlyTrashed()->count();
-            $recentDemandesUser = Tabdepot::orderByDesc('id')->limit(8)->get();
 
-            $moisFr = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
-            $months = [];
-            $monthCounts = [];
-            for ($i = 5; $i >= 0; $i--) {
-                $date = Carbon::now()->subMonths($i);
-                $months[] = $moisFr[$date->month - 1] . ' ' . $date->format('Y');
-                $monthCounts[] = Tabdepot::whereYear('daterecp', $date->year)
-                    ->whereMonth('daterecp', $date->month)
-                    ->count();
+            $tuiles = [
+                $this->tuile("Aujourd'hui", Tabdepot::whereDate('created_at', today())->count(), 'fa-calendar-day', 'blue', route('depot.index', ['periode' => 'jour']), "Courriers déposés aujourd'hui"),
+                $this->tuile('Cette semaine', Tabdepot::where('created_at', '>=', now()->startOfWeek())->count(), 'fa-calendar-week', 'violet', route('depot.index', ['periode' => 'semaine']), "Du lundi à aujourd'hui"),
+                $this->tuile("En attente d'envoi", $totalEnAttenteEnvoi, 'fa-share-square', 'orange', route('depot.index', ['statut' => 'accueil']), 'Pas encore envoyées au Cabinet'),
+                $this->tuile('Courriers départ', $departsMois, 'fa-paper-plane', 'aqua', $departUrl, 'Envoyés ce mois-ci'),
+                $this->tuile('Total Général', Tabdepot::count(), 'fa-archive', 'navy', route('depot.index'), 'Depuis le début'),
+                $this->tuile('En Corbeille', $totalCorbeille, 'fa-trash-restore', 'muted', route('depot.trashed'), 'Courriers supprimés'),
+            ];
+            if ($retardCount) {
+                array_splice($tuiles, 3, 0, [$this->tuile('En retard', $retardCount, 'fa-exclamation-triangle', 'critical', route('depot.index', ['statut' => 'accueil', 'retard' => 1]), 'À envoyer au Cabinet depuis plus de :jours jours')]);
             }
 
-            // L'accueil n'est rattaché à aucun service : vue globale, comme l'admin.
-            $workload = $this->workloadChartData(Tabdepot::whereNotNull('service_assigne'));
+            $recentDemandesUser = Tabdepot::with('dernierHistorique')->orderByDesc('id')->limit(8)->get();
+
+            $actions = [
+                ['Dépôt des Courriers', 'fa-inbox', route('depot.index')],
+                ['Courrier Départ', 'fa-paper-plane', route('depart.index')],
+                ['Suivi des Courriers', 'fa-route', route('circuit.suivi')],
+                ['Rapport mensuel', 'fa-chart-bar', route('rapports.index')],
+            ];
 
             return view('admin.dashboard', compact(
-                'isAdmin',
-                'isPlainUser',
-                'isCabinet',
-                'totalDemandesToday',
-                'totalDemandesWeek',
-                'totalDemandesAll',
-                'totalEnAttenteEnvoi',
-                'totalCorbeille',
-                'recentDemandesUser',
-                'months',
-                'monthCounts'
-            ) + $workload);
+                'isAdmin', 'isPlainUser', 'isCabinet', 'totalEnAttenteEnvoi', 'totalCorbeille', 'recentDemandesUser', 'tuiles', 'actions', 'retardCount'
+            ) + [
+                'retardUrl' => route('depot.index', ['statut' => 'accueil', 'retard' => 1]),
+                'listeRoute' => 'depot.index',
+                'roleLabel' => 'Accueil',
+            ] + $this->evolution(Tabdepot::query(), true)
+              + $this->workloadChartData(Tabdepot::whereNotNull('service_assigne')));
         }
 
-        // ----- KPI cards -----
-        // "Demandes assignées" = demandes du circuit envoyées à un service
-        // (Tabdepot.service_assigne, renseigné par le Maire via decide()).
-        $assignedQuery = Tabdepot::whereNotNull('service_assigne');
-        if (!$isAdmin) {
-            $assignedQuery->whereIn('service_assigne', $user->fileKeys());
-        }
-        $totalDemandesAssignees = (clone $assignedQuery)->count();
-
-        $totalDemandes = $isAdmin ? Tabdepot::count() : $totalDemandesAssignees;
-
-        // Demandes assignées à ce service mais pas encore clôturées par lui.
-        $totalEnCours = (clone $assignedQuery)->where('statut_circuit', 'service')->count();
-
-        $moisFr = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
-
+        // ----- Administrateur : toute la commune -----
         if ($isAdmin) {
-            // ----- Évolution des demandes déposées (global, 6 derniers mois) -----
-            $months = [];
-            $monthCounts = [];
-            for ($i = 5; $i >= 0; $i--) {
-                $date = Carbon::now()->subMonths($i);
-                $months[] = $moisFr[$date->month - 1] . ' ' . $date->format('Y');
-                $monthCounts[] = Tabdepot::whereYear('daterecp', $date->year)
-                    ->whereMonth('daterecp', $date->month)
-                    ->count();
-            }
+            $totalDemandes = Tabdepot::count();
+            $enCours = Tabdepot::where('statut_circuit', '!=', 'cloture')->count();
+            $retardCount = Tabdepot::enRetard()->count();
+            $delai = $this->delaiMoyen();
 
-            $recentDemandes = Tabdepot::orderByDesc('id')->limit(5)->get();
-            $recentServiceDemandes = collect();
-        } else {
-            // ----- Évolution des demandes reçues par ce service (6 derniers mois) -----
-            $months = [];
-            $monthCounts = [];
-            for ($i = 5; $i >= 0; $i--) {
-                $date = Carbon::now()->subMonths($i);
-                $months[] = $moisFr[$date->month - 1] . ' ' . $date->format('Y');
-                $monthCounts[] = Tabdepot::whereIn('service_assigne', $user->fileKeys())
-                    ->whereYear('daterecp', $date->year)
-                    ->whereMonth('daterecp', $date->month)
-                    ->count();
-            }
+            $liste = $user->canAccessDepot() ? 'depot.index' : 'circuit.suivi';
+            $tuiles = [
+                $this->tuile('Nombre de Courriers', $totalDemandes, 'fa-archive', 'blue', route($liste), ':n reçus ce mois-ci'),
+                $this->tuile('En cours', $enCours, 'fa-spinner', 'violet', route($liste, ['statut' => 'en_cours']), 'Pas encore clôturés'),
+                $this->tuile('En retard', $retardCount, 'fa-exclamation-triangle', 'critical', route($liste, ['retard' => 1]), 'Bloqués depuis plus de :jours jours'),
+                $this->tuile('Délai moyen', $delai !== null ? $delai : '—', 'fa-stopwatch', 'aqua', route('rapports.index'), 'Jours pour clôturer (90 derniers jours)'),
+                $this->tuile('Courriers départ', $departsMois, 'fa-paper-plane', 'orange', $departUrl, 'Envoyés ce mois-ci'),
+            ];
+            $tuiles[0]['aideParams'] = ['n' => Tabdepot::where('created_at', '>=', $debutMois)->count()];
 
-            $recentDemandes = collect();
-            $recentServiceDemandes = (clone $assignedQuery)
-                ->orderByDesc('updated_at')
-                ->limit(5)
-                ->get();
+            $recentDemandes = Tabdepot::with('dernierHistorique')->orderByDesc('id')->limit(8)->get();
+
+            $actions = array_values(array_filter([
+                $user->canAccessDepot() ? ['Dépôt des Courriers', 'fa-inbox', route('depot.index')] : null,
+                $user->canAccessCabinet() ? ['Circuit - Cabinet de Maire', 'fa-pen-nib', route('circuit.fatou.index')] : null,
+                ['Courrier Départ', 'fa-paper-plane', route('depart.index')],
+                $user->canAccessSuivi() ? ['Suivi des Courriers', 'fa-route', route('circuit.suivi')] : null,
+                ['Rapport mensuel', 'fa-chart-bar', route('rapports.index')],
+                $user->canManageUsers() ? ['Les Utilisateurs', 'fa-users-cog', route('users.index')] : null,
+            ]));
+
+            return view('admin.dashboard', compact(
+                'isAdmin', 'isPlainUser', 'isCabinet', 'totalDemandes', 'recentDemandes', 'tuiles', 'actions', 'retardCount'
+            ) + [
+                'retardUrl' => route($liste, ['retard' => 1]),
+                'listeRoute' => $liste,
+                'roleLabel' => 'Administrateur',
+                'recentServiceDemandes' => collect(),
+            ] + $this->evolution(Tabdepot::query(), true)
+              + $this->workloadChartData(Tabdepot::whereNotNull('service_assigne')));
         }
 
-        $workload = $this->workloadChartData(clone $assignedQuery);
+        // ----- Destinataire : service, Adjoint au Maire, Conseiller -----
+        $keys = $user->fileKeys();
+        $assignedQuery = Tabdepot::whereIn('service_assigne', $keys);
+        $totalDemandesAssignees = (clone $assignedQuery)->count();
+        $totalEnCours = (clone $assignedQuery)->where('statut_circuit', 'service')->count();
+        $retardCount = Tabdepot::enRetard()->where('statut_circuit', 'service')->whereIn('service_assigne', $keys)->count();
+        $enCopie = CourrierCopie::whereIn('destinataire', $keys)->count();
+        $delai = $this->delaiMoyen($keys);
+        $cloturesMois = (clone $assignedQuery)->filtresTableauDeBord(['cloture' => 'mois'])->count();
+
+        $tuiles = [
+            $this->tuile('Courriers en Cours', $totalEnCours, 'fa-inbox', 'blue', route('circuit.service.index') . '#en-cours', 'En attente de clôture par votre service'),
+            $this->tuile('En retard', $retardCount, 'fa-exclamation-triangle', 'critical', route('circuit.service.index', ['retard' => 1]), 'En attente depuis plus de :jours jours'),
+            $this->tuile('Clôturés ce mois', $cloturesMois, 'fa-check-double', 'aqua', route('circuit.service.index', ['cloture' => 'mois']), 'Traités, classés ou convoqués'),
+            $this->tuile('Délai moyen', $delai !== null ? $delai : '—', 'fa-stopwatch', 'violet', null, 'Jours pour clôturer (90 derniers jours)'),
+            $this->tuile('Reçus en copie', $enCopie, 'fa-share', 'orange', route('circuit.service.index') . '#copies', 'Pour information'),
+            $this->tuile('Courriers Assignés', $totalDemandesAssignees, 'fa-archive', 'navy', route('circuit.service.index'), 'Depuis le début'),
+        ];
+
+        // À traiter en priorité : les plus anciens encore en attente.
+        $prioritaires = (clone $assignedQuery)->with('dernierHistorique')->where('statut_circuit', 'service')->orderBy('id')->limit(5)->get();
+        $recentServiceDemandes = (clone $assignedQuery)->orderByDesc('updated_at')->limit(5)->get();
+
+        $actions = [
+            [$user->specialServiceLabel() ? 'Mes Courriers' : 'Courriers du Service', 'fa-inbox', route('circuit.service.index')],
+            ['Notifications', 'fa-bell', route('notifications.index')],
+        ];
 
         return view('admin.dashboard', compact(
-            'isAdmin',
-            'isPlainUser',
-            'isCabinet',
-            'totalDemandes',
-            'totalDemandesAssignees',
-            'totalEnCours',
-            'months',
-            'monthCounts',
-            'recentDemandes',
-            'recentServiceDemandes'
-        ) + $workload);
+            'isAdmin', 'isPlainUser', 'isCabinet', 'totalDemandesAssignees', 'totalEnCours', 'prioritaires', 'recentServiceDemandes', 'tuiles', 'actions', 'retardCount'
+        ) + [
+            'recentDemandes' => collect(),
+            'retardUrl' => route('circuit.service.index', ['retard' => 1]),
+            'listeRoute' => 'circuit.service.index',
+            'roleLabel' => $user->specialServiceLabel() ? Tabdepot::traduireDestinataire($user->service) : Tabdepot::serviceName($user->service ?? ''),
+        ] + $this->evolution(clone $assignedQuery, false));
     }
 }

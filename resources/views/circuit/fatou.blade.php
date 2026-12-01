@@ -32,6 +32,8 @@ document.addEventListener('DOMContentLoaded', function () {
 <div class="alert alert-danger">{{ $errors->first() }}</div>
 @endif
 
+@include('partials.filtres-actifs', ['route' => 'circuit.fatou.index'])
+
 <div class="row">
     <div class="col-md-12">
         <div class="card">
@@ -40,12 +42,15 @@ document.addEventListener('DOMContentLoaded', function () {
                     {{ __('Cabinet de Maire') }}
                 </h4>
                 <form method="GET" action="{{ route('circuit.fatou.index') }}" class="form-inline">
+                        @foreach(request()->only(\App\Models\Tabdepot::FILTRES_TABLEAU_DE_BORD) as $cle => $valeur)<input type="hidden" name="{{ $cle }}" value="{{ $valeur }}">@endforeach
+
                     <select name="statut" class="form-control form-control-sm mr-2" onchange="this.form.submit()">
                         <option value="">{{ __('Tous les statuts') }}</option>
                         <option value="service" @selected($statut === 'service')>{{ __('Chez un service') }}</option>
                         <option value="maire_adjoint" @selected($statut === 'maire_adjoint')>{{ __('Chez l\'Adjoint au Maire') }}</option>
                         <option value="conseiller" @selected($statut === 'conseiller')>{{ __('Chez le Conseiller') }}</option>
                         <option value="externe" @selected($statut === 'externe')>{{ __('Transmise (autorité externe ou autre)') }}</option>
+                        <option value="en_cours" @selected($statut === 'en_cours')>{{ __('En cours (non clôturés)') }}</option>
                         <option value="cloture" @selected($statut === 'cloture')>{{ __('Clôturée') }}</option>
                     </select>
                     <input type="text" name="search" class="form-control form-control-sm" placeholder="{{ __('Rechercher par code, objet, téléphone...') }}" value="{{ $search }}" style="min-width:220px;">
@@ -54,7 +59,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     <a href="{{ route('circuit.fatou.index') }}" class="btn btn-outline-secondary btn-sm ml-2" title="{{ __('Réinitialiser') }}">&times;</a>
                     @endif
                 </form>
-                <a href="{{ route('circuit.fatou.export', ['search' => $search, 'statut' => $statut]) }}" class="btn btn-success btn-sm ml-2" title="{{ __('Exporter en Excel') }}"><i class="fas fa-file-excel"></i></a>
+                <a href="{{ route('circuit.fatou.export', request()->query()) }}" class="btn btn-success btn-sm ml-2" title="{{ __('Exporter en Excel') }}"><i class="fas fa-file-excel"></i></a>
             </div>
         </div>
     </div>
@@ -66,7 +71,7 @@ document.addEventListener('DOMContentLoaded', function () {
      d'un résultat filtré ne ferait que masquer ce résultat. On ne la montre
      donc que quand aucun statut n'est choisi (la recherche texte, elle,
      s'y applique et reste visible). --}}
-@if(! $statut)
+@if(! $statut && ! request()->hasAny(['destinataire', 'resolution', 'mois', 'cloture']))
 <div class="row">
     <div class="col-md-12">
         <div class="card">
@@ -186,7 +191,8 @@ document.addEventListener('DOMContentLoaded', function () {
 </div>
 @endif
 
-<div class="row">
+@if(! request()->boolean('retard'))
+<div class="row" id="annotees">
     <div class="col-md-12">
         <div class="card">
             <div class="card-header">
@@ -232,6 +238,7 @@ document.addEventListener('DOMContentLoaded', function () {
         </div>
     </div>
 </div>
+@endif
 
 @endsection
 

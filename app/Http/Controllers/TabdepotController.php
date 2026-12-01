@@ -41,9 +41,10 @@ class TabdepotController extends Controller
         $statut = $request->statut;
 
         $tabdepot = $this->applyFilters(Tabdepot::with('dernierHistorique')->withCount('piecesJointes'), $search, $statut)
+            ->filtresTableauDeBord($request->only(Tabdepot::FILTRES_TABLEAU_DE_BORD))
             ->orderby('id', 'desc')
             ->paginate(10)
-            ->appends(['search' => $search, 'statut' => $statut]);
+            ->withQueryString();
 
         // Simple aperçu du prochain code (pas une réservation : le code réel
         // est toujours attribué à l'enregistrement, à partir de l'id auto-
@@ -60,6 +61,7 @@ class TabdepotController extends Controller
         }
 
         $tabdepots = $this->applyFilters(Tabdepot::query(), $request->search, $request->statut)
+            ->filtresTableauDeBord($request->only(Tabdepot::FILTRES_TABLEAU_DE_BORD))
             ->orderby('id', 'asc')
             ->get();
 

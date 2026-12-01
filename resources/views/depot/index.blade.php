@@ -6,6 +6,8 @@
 
 @section('content')
 
+@include('partials.filtres-actifs', ['route' => 'depot.index'])
+
 <div class="row">
     <div class="col-md-12">
         <div class="card">
@@ -16,6 +18,8 @@
                 </h4>
                 <div class="d-flex align-items-center flex-wrap">
                     <form method="GET" action="{{ route('depot.index') }}" class="form-inline mr-2">
+                        @foreach(request()->only(\App\Models\Tabdepot::FILTRES_TABLEAU_DE_BORD) as $cle => $valeur)<input type="hidden" name="{{ $cle }}" value="{{ $valeur }}">@endforeach
+
                         <select name="statut" class="form-control form-control-sm mr-2" onchange="this.form.submit()">
                             <option value="">{{ __('Tous les statuts') }}</option>
                             <option value="accueil" @selected($statut === 'accueil')>{{ __('À l\'accueil') }}</option>
@@ -24,7 +28,8 @@
                             <option value="maire_adjoint" @selected($statut === 'maire_adjoint')>{{ __('Chez l\'Adjoint au Maire') }}</option>
                             <option value="conseiller" @selected($statut === 'conseiller')>{{ __('Chez le Conseiller') }}</option>
                             <option value="externe" @selected($statut === 'externe')>{{ __('Transmise (autorité externe ou autre)') }}</option>
-                            <option value="cloture" @selected($statut === 'cloture')>{{ __('Clôturée') }}</option>
+                            <option value="en_cours" @selected($statut === 'en_cours')>{{ __('En cours (non clôturés)') }}</option>
+                        <option value="cloture" @selected($statut === 'cloture')>{{ __('Clôturée') }}</option>
                         </select>
                         <input type="text" name="search" class="form-control form-control-sm" placeholder="{{ __('Rechercher par code, objet, téléphone...') }}" value="{{ $search }}" style="min-width:220px;">
                         <button type="submit" class="btn btn-primary btn-sm ml-2" title="{{ __('Rechercher') }}" aria-label="{{ __('Rechercher') }}"><i class="fas fa-search"></i></button>
@@ -32,7 +37,7 @@
                         <a href="{{ route('depot.index') }}" class="btn btn-outline-secondary btn-sm ml-2" title="{{ __('Réinitialiser') }}">&times;</a>
                         @endif
                     </form>
-                    <a href="{{ route('depot.export', ['search' => $search, 'statut' => $statut]) }}" class="btn btn-success btn-sm" title="{{ __('Exporter en Excel') }}"><i class="fas fa-file-excel"></i></a>
+                    <a href="{{ route('depot.export', request()->query()) }}" class="btn btn-success btn-sm" title="{{ __('Exporter en Excel') }}"><i class="fas fa-file-excel"></i></a>
                 </div>
             </div>
             <div class="card-body">

@@ -55,8 +55,72 @@ class Tabdepot extends Model
             'maire_adjoint', 'conseiller' => $query->where(fn ($q) => $q->whereIn('statut_circuit', ['service', 'cloture'])->where('destination_type', $statut)),
             // Transmis hors circuit : autorité externe ou "Autre" destinataire.
             'externe' => $query->whereIn('destination_type', ['externe', 'autre']),
+            // Tout ce qui n'est pas encore clôturé, quelle que soit l'étape.
+            'en_cours' => $query->where('statut_circuit', '!=', 'cloture'),
             default => $query->where('statut_circuit', $statut),
         };
+    }
+
+    /**
+     * Filtres ouverts depuis le tableau de bord (chaque tuile, étape, barre
+     * ou point du graphique mène à la liste exacte qu'il compte) :
+     * - retard=1 : en retard (Tabdepot::enRetard) ;
+     * - periode=jour|semaine : déposés aujourd'hui / depuis lundi ;
+     * - mois=AAAA-MM : reçus ce mois-là (date de réception) ;
+     * - destinataire=X : chez X (un service compte aussi son Chef de Service) ;
+     * - resolution=traiter|classer|convoquer|transmettre ;
+     * - cloture=mois : clôturés ce mois-ci.
+     */
+    public const FILTRES_TABLEAU_DE_BORD = ['retard', 'periode', 'mois', 'destinataire', 'resolution', 'cloture'];
+
+    public function scopeFiltresTableauDeBord($query, array $f)
+    {
+        return $query
+            ->when(! empty($f['retard']), fn ($q) => $q->enRetard())
+            ->when(($f['periode'] ?? null) === 'jour', fn ($q) => $q->whereDate('created_at', today()))
+            ->when(($f['periode'] ?? null) === 'semaine', fn ($q) => $q->where('created_at', '>=', now()->startOfWeek()))
+            ->when(preg_match('/^(\d{4})-(\d{2})$/', (string) ($f['mois'] ?? ''), $m), fn ($q) => $q
+                ->whereYear('daterecp', $m[1])->whereMonth('daterecp', $m[2]))
+            ->when(! empty($f['destinataire']), fn ($q) => $q->whereIn('service_assigne', [
+                $f['destinataire'], 'Chef de Service — ' . $f['destinataire'],
+            ]))
+            ->when(! empty($f['resolution']), fn ($q) => $q->where('resolution_service', $f['resolution']))
+            ->when(($f['cloture'] ?? null) === 'mois', fn ($q) => $q->where('statut_circuit', 'cloture')
+                ->where(fn ($qq) => $qq->where('cloture_le', '>=', now()->startOfMonth())
+                    ->orWhere(fn ($q3) => $q3->whereNull('cloture_le')->where('updated_at', '>=', now()->startOfMonth()))));
+    }
+
+    /**
+     * Libellés des filtres du tableau de bord actifs dans cette requête,
+     * affichés au-dessus de la liste (avec un lien pour les retirer).
+     */
+    public static function filtresTableauDeBordActifs(array $f): array
+    {
+        $resolutions = ['traiter' => 'Traitée', 'classer' => 'Classée', 'convoquer' => 'Convoquée', 'transmettre' => 'Transmise'];
+        $actifs = [];
+        if (! empty($f['retard'])) {
+            $actifs[] = __('En retard');
+        }
+        if (($f['periode'] ?? null) === 'jour') {
+            $actifs[] = __("Déposés aujourd'hui");
+        }
+        if (($f['periode'] ?? null) === 'semaine') {
+            $actifs[] = __('Déposés cette semaine');
+        }
+        if (preg_match('/^(\d{4})-(\d{2})$/', (string) ($f['mois'] ?? ''), $m)) {
+            $actifs[] = __('Reçus en :mois', ['mois' => \Carbon\Carbon::create((int) $m[1], (int) $m[2], 1)->locale(app()->getLocale())->translatedFormat('F Y')]);
+        }
+        if (! empty($f['destinataire'])) {
+            $actifs[] = __('Chez :destinataire', ['destinataire' => self::traduireDestinataire($f['destinataire'])]);
+        }
+        if (! empty($f['resolution'])) {
+            $actifs[] = __($resolutions[$f['resolution']] ?? $f['resolution']);
+        }
+        if (($f['cloture'] ?? null) === 'mois') {
+            $actifs[] = __('Clôturés ce mois');
+        }
+
+        return $actifs;
     }
 
     /**

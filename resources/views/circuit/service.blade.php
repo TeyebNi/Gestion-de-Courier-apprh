@@ -32,6 +32,8 @@ document.addEventListener('DOMContentLoaded', function () {
 <div class="alert alert-danger">{{ $errors->first() }}</div>
 @endif
 
+@include('partials.filtres-actifs', ['route' => 'circuit.service.index'])
+
 <div class="row">
     <div class="col-md-12">
         <div class="card">
@@ -40,6 +42,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     {{ __(auth()->user()->specialServiceLabel() ? 'Mes Courriers' : 'Courriers du Service') }}
                 </h4>
                 <form method="GET" action="{{ route('circuit.service.index') }}" class="form-inline">
+                        @foreach(request()->only(\App\Models\Tabdepot::FILTRES_TABLEAU_DE_BORD) as $cle => $valeur)<input type="hidden" name="{{ $cle }}" value="{{ $valeur }}">@endforeach
+
                     <select name="statut" class="form-control form-control-sm mr-2" onchange="this.form.submit()">
                         <option value="">{{ __('Tous les statuts') }}</option>
                         <option value="traiter" @selected($statut === 'traiter')>{{ __('Traitées') }}</option>
@@ -52,7 +56,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     <a href="{{ route('circuit.service.index') }}" class="btn btn-outline-secondary btn-sm ml-2" title="{{ __('Réinitialiser') }}">&times;</a>
                     @endif
                 </form>
-                <a href="{{ route('circuit.service.export', ['search' => $search, 'statut' => $statut]) }}" class="btn btn-success btn-sm ml-2" title="{{ __('Exporter en Excel') }}"><i class="fas fa-file-excel"></i></a>
+                <a href="{{ route('circuit.service.export', request()->query()) }}" class="btn btn-success btn-sm ml-2" title="{{ __('Exporter en Excel') }}"><i class="fas fa-file-excel"></i></a>
             </div>
         </div>
     </div>
@@ -63,8 +67,8 @@ document.addEventListener('DOMContentLoaded', function () {
      répondent jamais. On ne montre donc ce tableau que quand aucune
      résolution n'est choisie (la recherche texte, elle, s'y applique et
      reste visible). --}}
-@if(! $statut)
-<div class="row">
+@if(! $statut && ! request()->filled('cloture'))
+<div class="row" id="en-cours">
     <div class="col-md-12">
         <div class="card">
             <div class="card-header">
@@ -141,6 +145,7 @@ document.addEventListener('DOMContentLoaded', function () {
 </div>
 @endif
 
+@if(! request()->boolean('retard'))
 <div class="row">
     <div class="col-md-12">
         <div class="card">
@@ -210,8 +215,10 @@ document.addEventListener('DOMContentLoaded', function () {
     </div>
 </div>
 
-@if($enCopie && $enCopie->total() > 0)
-<div class="row">
+@endif
+
+@if($enCopie && $enCopie->total() > 0 && ! request()->hasAny(\App\Models\Tabdepot::FILTRES_TABLEAU_DE_BORD))
+<div class="row" id="copies">
     <div class="col-md-12">
         <div class="card">
             <div class="card-header">
