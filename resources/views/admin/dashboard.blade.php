@@ -1,7 +1,7 @@
 @extends('layouts.master')
 
 @section('title')
-Tableau de bord
+{{ __('Tableau de bord') }}
 @endsection
 
 @section('content')
@@ -102,8 +102,8 @@ Tableau de bord
 
 <div class="dash-hero">
     <div>
-        <h3>Bonjour, {{ auth()->user()->name }} 👋</h3>
-        <p>Bienvenue sur le tableau de bord — Gestion de Courrier</p>
+        <h3>{{ __('Bonjour, :name', ['name' => auth()->user()->name]) }} 👋</h3>
+        <p>{{ __('Bienvenue sur le tableau de bord — Gestion de Courrier') }}</p>
     </div>
     <div class="dash-hero-date">
         <i class="now-ui-icons ui-1_calendar-60"></i>{{ now()->format('d/m/Y') }} · {{ now()->format('H:i') }}
@@ -125,7 +125,7 @@ Tableau de bord
                     </div>
                     <div class="col-7 col-md-8">
                         <div class="numbers">
-                            <p class="card-category">Aujourd'hui</p>
+                            <p class="card-category">{{ __('Aujourd\'hui') }}</p>
                             <h4 class="card-title">{{ $totalDemandesToday }}</h4>
                         </div>
                     </div>
@@ -134,7 +134,7 @@ Tableau de bord
             <div class="card-footer">
                 <hr>
                 <div class="stats">
-                    <i class="now-ui-icons files_box"></i> Courriers déposés aujourd'hui
+                    <i class="now-ui-icons files_box"></i> {{ __('Courriers déposés aujourd\'hui') }}
                 </div>
             </div>
         </div>
@@ -151,7 +151,7 @@ Tableau de bord
                     </div>
                     <div class="col-7 col-md-8">
                         <div class="numbers">
-                            <p class="card-category">Cette semaine</p>
+                            <p class="card-category">{{ __('Cette semaine') }}</p>
                             <h4 class="card-title">{{ $totalDemandesWeek }}</h4>
                         </div>
                     </div>
@@ -160,7 +160,7 @@ Tableau de bord
             <div class="card-footer">
                 <hr>
                 <div class="stats">
-                    <i class="now-ui-icons ui-1_calendar-60"></i> Du lundi à aujourd'hui
+                    <i class="now-ui-icons ui-1_calendar-60"></i> {{ __('Du lundi à aujourd\'hui') }}
                 </div>
             </div>
         </div>
@@ -177,7 +177,7 @@ Tableau de bord
                     </div>
                     <div class="col-7 col-md-8">
                         <div class="numbers">
-                            <p class="card-category">Total Général</p>
+                            <p class="card-category">{{ __('Total Général') }}</p>
                             <h4 class="card-title">{{ $totalDemandesAll }}</h4>
                         </div>
                     </div>
@@ -186,7 +186,7 @@ Tableau de bord
             <div class="card-footer">
                 <hr>
                 <div class="stats">
-                    <i class="now-ui-icons arrows-1_refresh-69"></i> Depuis le début
+                    <i class="now-ui-icons arrows-1_refresh-69"></i> {{ __('Depuis le début') }}
                 </div>
             </div>
         </div>
@@ -203,7 +203,7 @@ Tableau de bord
                     </div>
                     <div class="col-7 col-md-8">
                         <div class="numbers">
-                            <p class="card-category">En attente d'envoi</p>
+                            <p class="card-category">{{ __('En attente d\'envoi') }}</p>
                             <h4 class="card-title">{{ $totalEnAttenteEnvoi }}</h4>
                         </div>
                     </div>
@@ -213,7 +213,7 @@ Tableau de bord
                 <hr>
                 <div class="stats">
                     <a href="{{ route('depot.index') }}">
-                        <i class="now-ui-icons arrows-1_share-66"></i> Pas encore envoyées au Cabinet
+                        <i class="now-ui-icons arrows-1_share-66"></i> {{ __('Pas encore envoyées au Cabinet') }}
                     </a>
                 </div>
             </div>
@@ -231,7 +231,7 @@ Tableau de bord
                     </div>
                     <div class="col-7 col-md-8">
                         <div class="numbers">
-                            <p class="card-category">En Corbeille</p>
+                            <p class="card-category">{{ __('En Corbeille') }}</p>
                             <h4 class="card-title">{{ $totalCorbeille }}</h4>
                         </div>
                     </div>
@@ -241,7 +241,7 @@ Tableau de bord
                 <hr>
                 <div class="stats">
                     <a href="{{ route('depot.trashed') }}">
-                        <i class="now-ui-icons arrows-1_refresh-69"></i> Courriers supprimés
+                        <i class="now-ui-icons arrows-1_refresh-69"></i> {{ __('Courriers supprimés') }}
                     </a>
                 </div>
             </div>
@@ -256,8 +256,8 @@ Tableau de bord
     <div class="col-lg-12">
         <div class="card card-chart">
             <div class="card-header">
-                <h5 class="card-category">Suivi dans le temps</h5>
-                <h4 class="card-title">Évolution des Courriers (6 derniers mois)</h4>
+                <h5 class="card-category">{{ __('Suivi dans le temps') }}</h5>
+                <h4 class="card-title">{{ __('Évolution des Courriers (6 derniers mois)') }}</h4>
             </div>
             <div class="card-body">
                 <div class="chart-area">
@@ -266,7 +266,7 @@ Tableau de bord
             </div>
             <div class="card-footer">
                 <div class="stats">
-                    <i class="now-ui-icons arrows-1_refresh-69"></i> Basé sur la date de réception des courriers
+                    <i class="now-ui-icons arrows-1_refresh-69"></i> {{ __('Basé sur la date de réception des courriers') }}
                 </div>
             </div>
         </div>
@@ -278,17 +278,17 @@ Tableau de bord
     <div class="col-md-12">
         <div class="card card-tasks">
             <div class="card-header">
-                <h5 class="card-category">Guichet</h5>
-                <h4 class="card-title">Derniers Courriers Déposés</h4>
+                <h5 class="card-category">{{ __('Guichet') }}</h5>
+                <h4 class="card-title">{{ __('Derniers Courriers Déposés') }}</h4>
             </div>
             <div class="card-body">
                 <div class="table-full-width table-responsive">
                     <table class="table">
                         <thead class="text-primary">
-                            <th>Code</th>
-                            <th>Origine</th>
-                            <th>Objet</th>
-                            <th>Enregistrée le</th>
+                            <th>{{ __('Code') }}</th>
+                            <th>{{ __('Origine') }}</th>
+                            <th>{{ __('Objet') }}</th>
+                            <th>{{ __('Enregistrée le') }}</th>
                         </thead>
                         <tbody>
                             @forelse($recentDemandesUser as $d)
@@ -300,7 +300,7 @@ Tableau de bord
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="4" class="text-center text-muted">Aucun courrier pour le moment.</td>
+                                <td colspan="4" class="text-center text-muted">{{ __('Aucun courrier pour le moment.') }}</td>
                             </tr>
                             @endforelse
                         </tbody>
@@ -311,7 +311,7 @@ Tableau de bord
                 <hr>
                 <div class="stats">
                     <a href="{{ route('depot.index') }}">
-                        <i class="now-ui-icons files_box"></i> Voir tous les courriers
+                        <i class="now-ui-icons files_box"></i> {{ __('Voir tous les courriers') }}
                     </a>
                 </div>
             </div>
@@ -345,7 +345,7 @@ Tableau de bord
                 <div class="stats">
                     <a href="{{ $queueRoute }}">
                         <i class="now-ui-icons arrows-1_share-66"></i>
-                        Aller au Cabinet de Maire
+                        {{ __('Aller au Cabinet de Maire') }}
                     </a>
                 </div>
             </div>
@@ -362,7 +362,7 @@ Tableau de bord
                     </div>
                     <div class="col-7 col-md-8">
                         <div class="numbers">
-                            <p class="card-category">Annotées</p>
+                            <p class="card-category">{{ __('Annotées') }}</p>
                             <h4 class="card-title">{{ $totalAnnotees }}</h4>
                         </div>
                     </div>
@@ -371,7 +371,7 @@ Tableau de bord
             <div class="card-footer">
                 <hr>
                 <div class="stats">
-                    <i class="now-ui-icons ui-1_send"></i> Total des annotations saisies
+                    <i class="now-ui-icons ui-1_send"></i> {{ __('Total des annotations saisies') }}
                 </div>
             </div>
         </div>
@@ -384,17 +384,17 @@ Tableau de bord
     <div class="col-md-12">
         <div class="card card-tasks">
             <div class="card-header">
-                <h5 class="card-category">Cabinet de Maire</h5>
-                <h4 class="card-title">Courriers en attente</h4>
+                <h5 class="card-category">{{ __('Cabinet de Maire') }}</h5>
+                <h4 class="card-title">{{ __('Courriers en attente') }}</h4>
             </div>
             <div class="card-body">
                 <div class="table-full-width table-responsive">
                     <table class="table">
                         <thead class="text-primary">
-                            <th>Code</th>
-                            <th>Origine</th>
-                            <th>Objet</th>
-                            <th>Enregistrée le</th>
+                            <th>{{ __('Code') }}</th>
+                            <th>{{ __('Origine') }}</th>
+                            <th>{{ __('Objet') }}</th>
+                            <th>{{ __('Enregistrée le') }}</th>
                         </thead>
                         <tbody>
                             @forelse($recentQueue as $d)
@@ -406,7 +406,7 @@ Tableau de bord
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="4" class="text-center text-muted">Aucun courrier en attente.</td>
+                                <td colspan="4" class="text-center text-muted">{{ __('Aucun courrier en attente.') }}</td>
                             </tr>
                             @endforelse
                         </tbody>
@@ -431,7 +431,7 @@ Tableau de bord
                     </div>
                     <div class="col-7 col-md-8">
                         <div class="numbers">
-                            <p class="card-category">Nombre de Courriers</p>
+                            <p class="card-category">{{ __('Nombre de Courriers') }}</p>
                             <h4 class="card-title">{{ $totalDemandes }}</h4>
                         </div>
                     </div>
@@ -458,7 +458,7 @@ Tableau de bord
                     </div>
                     <div class="col-7 col-md-8">
                         <div class="numbers">
-                            <p class="card-category">Courriers Assignés</p>
+                            <p class="card-category">{{ __('Courriers Assignés') }}</p>
                             <h4 class="card-title">{{ $totalDemandesAssignees }}</h4>
                         </div>
                     </div>
@@ -486,7 +486,7 @@ Tableau de bord
                     </div>
                     <div class="col-7 col-md-8">
                         <div class="numbers">
-                            <p class="card-category">Courriers en Cours</p>
+                            <p class="card-category">{{ __('Courriers en Cours') }}</p>
                             <h4 class="card-title">{{ $totalEnCours }}</h4>
                         </div>
                     </div>
@@ -495,7 +495,7 @@ Tableau de bord
             <div class="card-footer">
                 <hr>
                 <div class="stats">
-                    <i class="now-ui-icons ui-1_email-85"></i> En attente de clôture par votre service
+                    <i class="now-ui-icons ui-1_email-85"></i> {{ __('En attente de clôture par votre service') }}
                 </div>
             </div>
         </div>
@@ -513,8 +513,8 @@ Tableau de bord
     <div class="col-lg-12">
         <div class="card card-chart">
             <div class="card-header">
-                <h5 class="card-category">Suivi dans le temps</h5>
-                <h4 class="card-title">Évolution des Courriers (6 derniers mois)</h4>
+                <h5 class="card-category">{{ __('Suivi dans le temps') }}</h5>
+                <h4 class="card-title">{{ __('Évolution des Courriers (6 derniers mois)') }}</h4>
             </div>
             <div class="card-body">
                 <div class="chart-area">
@@ -523,7 +523,7 @@ Tableau de bord
             </div>
             <div class="card-footer">
                 <div class="stats">
-                    <i class="now-ui-icons arrows-1_refresh-69"></i> Basé sur la date de réception des courriers
+                    <i class="now-ui-icons arrows-1_refresh-69"></i> {{ __('Basé sur la date de réception des courriers') }}
                 </div>
             </div>
         </div>
@@ -535,7 +535,7 @@ Tableau de bord
     <div class="col-lg-12">
         <div class="card card-tasks">
             <div class="card-header">
-                <h5 class="card-category">Activité récente</h5>
+                <h5 class="card-category">{{ __('Activité récente') }}</h5>
                 <h4 class="card-title">{{ $isAdmin ? 'Derniers Courriers Déposés' : 'Derniers Courriers de votre Service' }}</h4>
             </div>
             <div class="card-body">
@@ -543,9 +543,9 @@ Tableau de bord
                     @if($isAdmin)
                     <table class="table">
                         <thead class="text-primary">
-                            <th>Code</th>
-                            <th>Origine</th>
-                            <th>Enregistrée le</th>
+                            <th>{{ __('Code') }}</th>
+                            <th>{{ __('Origine') }}</th>
+                            <th>{{ __('Enregistrée le') }}</th>
                         </thead>
                         <tbody>
                             @forelse($recentDemandes as $d)
@@ -556,7 +556,7 @@ Tableau de bord
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="3" class="text-center text-muted">Aucun courrier pour le moment.</td>
+                                <td colspan="3" class="text-center text-muted">{{ __('Aucun courrier pour le moment.') }}</td>
                             </tr>
                             @endforelse
                         </tbody>
@@ -564,22 +564,22 @@ Tableau de bord
                     @else
                     <table class="table">
                         <thead class="text-primary">
-                            <th>Code</th>
-                            <th>Objet</th>
-                            <th>Statut</th>
-                            <th>Dernière mise à jour</th>
+                            <th>{{ __('Code') }}</th>
+                            <th>{{ __('Objet') }}</th>
+                            <th>{{ __('Statut') }}</th>
+                            <th>{{ __('Dernière mise à jour') }}</th>
                         </thead>
                         <tbody>
                             @forelse($recentServiceDemandes as $d)
                             <tr>
                                 <td>{{ $d->reference ?: '—' }}</td>
                                 <td class="text-truncate" style="max-width:180px;" title="{{ $d->objet }}">{{ $d->objet ?: '—' }}</td>
-                                <td><span class="badge {{ \App\Models\Tabdepot::circuitStepBadgeClass($d->statut_circuit) }}">{{ $d->statutLabel() }}</span></td>
+                                <td><span class="badge {{ \App\Models\Tabdepot::circuitStepBadgeClass($d->statut_circuit) }}">{{ $d->statutLabelAffiche() }}</span></td>
                                 <td>{{ $d->updated_at->format('d/m/Y H:i') }}</td>
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="4" class="text-center text-muted">Aucun courrier pour le moment.</td>
+                                <td colspan="4" class="text-center text-muted">{{ __('Aucun courrier pour le moment.') }}</td>
                             </tr>
                             @endforelse
                         </tbody>
@@ -590,7 +590,7 @@ Tableau de bord
             <div class="card-footer">
                 <hr>
                 <div class="stats">
-                    <i class="now-ui-icons loader_refresh"></i> Mis à jour à l'instant
+                    <i class="now-ui-icons loader_refresh"></i> {{ __('Mis à jour à l\'instant') }}
                 </div>
             </div>
         </div>
@@ -616,7 +616,7 @@ document.addEventListener('DOMContentLoaded', function () {
         data: {
             labels: months,
             datasets: [{
-                label: 'Courriers',
+                label: @json(__('Courriers')),
                 data: monthCounts,
                 borderColor: '#e8862c',
                 backgroundColor: 'rgba(232,134,44,0.15)',
@@ -647,7 +647,7 @@ document.addEventListener('DOMContentLoaded', function () {
         data: {
             labels: months,
             datasets: [{
-                label: 'Courriers',
+                label: @json(__('Courriers')),
                 data: monthCounts,
                 borderColor: '#e8862c',
                 backgroundColor: 'rgba(232,134,44,0.15)',

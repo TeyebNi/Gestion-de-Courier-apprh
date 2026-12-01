@@ -17,7 +17,7 @@ class EnsureUserIsAdmin
     public function handle(Request $request, Closure $next): Response
     {
         if (! $request->user() || ! $request->user()->isFullAdmin()) {
-            abort(403, "Accès réservé aux administrateurs.");
+            abort(403, __('Accès réservé aux administrateurs.'));
         }
 
         return $next($request);

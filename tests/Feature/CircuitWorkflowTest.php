@@ -1595,7 +1595,7 @@ class CircuitWorkflowTest extends TestCase
 
         // Sans statut sélectionné, elle réapparaît normalement.
         $response = $this->actingAs($cabinet)->get('/circuit/fatou');
-        $response->assertSee("Courriers en attente d'annotations", false);
+        $response->assertSee("Courriers en attente d'annotations");
         $response->assertSee('CODE-EN-ATTENTE');
     }
 

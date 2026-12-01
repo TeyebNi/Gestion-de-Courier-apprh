@@ -19,8 +19,8 @@
     <div class="col-md-12">
         <div class="card card-chart">
             <div class="card-header">
-                <h5 class="card-category">{{ $subtitle ?? 'Charge de travail' }}</h5>
-                <h4 class="card-title">{{ $title }}</h4>
+                <h5 class="card-category">{{ __($subtitle ?? 'Charge de travail') }}</h5>
+                <h4 class="card-title">{{ __($title) }}</h4>
             </div>
             <div class="card-body">
                 <div class="row">
@@ -40,7 +40,7 @@
                                     </div>
                                     <div class="col-8">
                                         <div class="numbers">
-                                            <p class="card-category" title="{{ $label }}">{{ $label }}</p>
+                                            <p class="card-category" title="{{ \App\Models\Tabdepot::traduireDestinataire($label) }}">{{ \App\Models\Tabdepot::traduireDestinataire($label) }}</p>
                                             <h4 class="card-title">{{ $counts[$i] }}</h4>
                                         </div>
                                     </div>

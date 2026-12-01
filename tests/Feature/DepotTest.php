@@ -603,7 +603,7 @@ class DepotTest extends TestCase
         $response = $this->actingAs($user)->get('/depot');
 
         $response->assertOk();
-        $response->assertSee('title="En attente d\'envoi au Cabinet"', false);
+        $response->assertSee('title="En attente d&#039;envoi au Cabinet"', false);
         $response->assertSee('>2<', false);
     }
 

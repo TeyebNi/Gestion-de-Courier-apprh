@@ -24,6 +24,33 @@ désigné par son rang (« 1er Adjoint au Maire »), un Conseiller par le titre 
 Service par son service. Chaque changement d'étape est journalisé dans `DemandeHistorique` (visible
 via `circuit/{id}/historique` et `circuit/suivi`).
 
+## Autres modules
+
+- **Clôture avec suite donnée** : le destinataire qui traite/classe/convoque peut saisir ce qui a
+  été fait (`note_service`) et joindre la réponse ; la date de clôture est enregistrée (`cloture_le`).
+- **Copies pour information** : le Cabinet peut, en plus du destinataire principal, envoyer le
+  courrier en copie (`CourrierCopie`) à d'autres services / Adjoints / Conseillers, qui le
+  consultent en lecture seule depuis leur page (« Reçus en copie »).
+- **Documents multiples** (`PieceJointe`, polymorphe) : documents supplémentaires au dépôt, réponses
+  à la clôture, copies des courriers départ. Servis par `pieces-jointes/{id}` avec contrôle d'accès.
+- **Courrier départ** (`courrier-depart`, `CourrierDepart`) : registre de ce que la commune envoie,
+  numéroté `D-001`…, lié si besoin au courrier arrivée auquel il répond. Accueil, Cabinet et admin.
+- **Rapport mensuel** (`rapports`, PDF) : volumes, clôtures, délai moyen, charge et retards par
+  destinataire, avec l'en-tête officiel de la commune. Accueil, Cabinet et admin (pas les services).
+- **Rappels de retard** : `php artisan courrier:rappels-retard` (planifié chaque jour à 08:00)
+  notifie les destinataires des courriers en attente depuis plus de 15 jours (au plus un rappel par
+  courrier et par semaine).
+- **Mon compte** (`mon-compte`) : chacun change son propre mot de passe (journalisé).
+- **Reçu de dépôt bilingue** français / arabe.
+- **Interface en arabe** : bouton « ع / FR » dans la barre du haut (et sur la page de connexion),
+  choix gardé dans un cookie (`SetLocale`). Textes traduits via `__()` et `lang/ar.json` ; mise en
+  page de droite à gauche. Les données enregistrées (historique, notifications, identifiants de
+  file comme « 1er Adjoint au Maire ») restent en français ; seul leur affichage est traduit
+  (`Tabdepot::statutLabelAffiche()`, `traduireDestinataire()`). Un test vérifie que chaque clé
+  `__('...')` a sa traduction arabe.
+
+Mise en production du serveur : voir `scripts/deploiement-serveur/MISE-EN-PRODUCTION.md`.
+
 ## Rôles
 
 Définis dans `App\Enums\UserRole` et appliqués via les middlewares `admin` et `fatou` (`app/Http/Middleware`) :

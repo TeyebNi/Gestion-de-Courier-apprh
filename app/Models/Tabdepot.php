@@ -12,13 +12,14 @@ class Tabdepot extends Model
     protected $table ='tabdepot';
     protected $fillable = [
         'objet', 'reference', 'origine', 'origine_detail', 'piece_jointe', 'nom', 'nni', 'tel', 'daterecp',
-        'statut_circuit', 'remarque_maire', 'service_assigne', 'destination_type', 'resolution_service', 'vue_accueil'];
+        'statut_circuit', 'remarque_maire', 'service_assigne', 'destination_type', 'resolution_service', 'note_service', 'cloture_le', 'vue_accueil'];
     protected $hidden=['created_at' ,'updated_at'];
 
     protected function casts(): array
     {
         return [
             'vue_accueil' => 'boolean',
+            'cloture_le' => 'datetime',
         ];
     }
 
@@ -65,7 +66,8 @@ class Tabdepot extends Model
     public function annotationsVisiblesPar(User $user): bool
     {
         return $user->canSeeAllAnnotations()
-            || $user->ownsFile($this->service_assigne);
+            || $user->ownsFile($this->service_assigne)
+            || $this->estEnCopiePour($user);
     }
 
     /**
@@ -74,6 +76,22 @@ class Tabdepot extends Model
      */
     public const JOURS_A_SURVEILLER = 7;
     public const JOURS_EN_RETARD = 15;
+
+    /**
+     * Courriers en retard (en SQL, pour compter sans tout charger) : pas
+     * clôturés, et aucun vrai changement d'étape depuis JOURS_EN_RETARD jours
+     * — même règle que joursALEtape(), les simples notes ne comptant pas.
+     */
+    public function scopeEnRetard($query, ?int $jours = null)
+    {
+        $limite = now()->subDays($jours ?? self::JOURS_EN_RETARD);
+
+        return $query->where('statut_circuit', '!=', 'cloture')
+            ->where('created_at', '<=', $limite)
+            ->whereDoesntHave('historiques', fn ($q) => $q
+                ->where('created_at', '>', $limite)
+                ->where(fn ($qq) => $qq->whereNull('de_statut')->orWhereColumn('de_statut', '!=', 'vers_statut')));
+    }
 
     /**
      * Dernière étape du circuit : sa date dit depuis quand le courrier
@@ -103,6 +121,55 @@ class Tabdepot extends Model
         $depuis = $this->dernierHistorique?->created_at ?? $this->created_at;
 
         return $depuis ? (int) floor($depuis->diffInDays(now())) : null;
+    }
+
+    /**
+     * Documents joints en plus du scan principal (piece_jointe) : documents
+     * déposés, et réponse(s) jointe(s) par le destinataire à la clôture.
+     */
+    public function piecesJointes()
+    {
+        return $this->morphMany(PieceJointe::class, 'attachable')->orderBy('id');
+    }
+
+    /** Destinataires en copie « pour information ». */
+    public function copies()
+    {
+        return $this->hasMany(CourrierCopie::class, 'tabdepot_id')->orderBy('destinataire');
+    }
+
+    /** Courriers départ envoyés en réponse à ce courrier. */
+    public function reponsesDepart()
+    {
+        return $this->hasMany(CourrierDepart::class, 'tabdepot_id')->orderByDesc('date_envoi');
+    }
+
+    /** Ce compte reçoit-il ce courrier en copie pour information ? */
+    public function estEnCopiePour(User $user): bool
+    {
+        $keys = $user->fileKeys();
+
+        return $keys !== [] && $this->copies()->whereIn('destinataire', $keys)->exists();
+    }
+
+    /**
+     * Qui peut consulter ce courrier (détail, historique, documents) :
+     * Accueil/admin, Cabinet, son destinataire, et les destinataires en copie.
+     */
+    public function consultablePar(User $user): bool
+    {
+        return $user->canAccessDepot()
+            || $user->canAccessCabinet()
+            || $user->canAccessAllServices()
+            || $user->ownsFile($this->service_assigne)
+            || $this->estEnCopiePour($user);
+    }
+
+    /** Nombre total de documents (scan principal + pièces jointes). */
+    public function nombreDocuments(): int
+    {
+        return ($this->piece_jointe ? 1 : 0)
+            + ($this->relationLoaded('piecesJointes') ? $this->piecesJointes->count() : $this->piecesJointes()->count());
     }
 
     public function historiques()
@@ -253,6 +320,65 @@ class Tabdepot extends Model
                         : ' — par ' . $who())
                     : ''),
             default => $this->statut_circuit ?? 'À l\'accueil',
+        };
+    }
+
+    /**
+     * Version AFFICHÉE d'un destinataire, traduite quand l'interface est en
+     * arabe. Les identifiants eux-mêmes (« 1er Adjoint au Maire »,
+     * « Chef de Service — X ») restent en français en base : ce sont des
+     * clés de file, jamais traduites (voir User::posteKey()).
+     */
+    public static function traduireDestinataire(?string $label): ?string
+    {
+        if ($label === null || app()->getLocale() !== 'ar') {
+            return $label;
+        }
+
+        $ordinaux = [1 => 'الأول', 2 => 'الثاني', 3 => 'الثالث', 4 => 'الرابع', 5 => 'الخامس', 6 => 'السادس', 7 => 'السابع', 8 => 'الثامن', 9 => 'التاسع', 10 => 'العاشر'];
+
+        if (preg_match('/^(\d+)(?:er|e) Adjoint au Maire$/u', $label, $m)) {
+            return 'المساعد ' . ($ordinaux[(int) $m[1]] ?? $m[1]) . ' للعمدة';
+        }
+        if (preg_match('/^Chef de Service — (.+)$/u', $label, $m)) {
+            return 'رئيس المصلحة — ' . self::traduireDestinataire($m[1]);
+        }
+        if (preg_match('/^Autorité externe : (.+)$/u', $label, $m)) {
+            return 'سلطة خارجية : ' . $m[1];
+        }
+        if (preg_match('/^Conseiller : (.+)$/u', $label, $m)) {
+            return 'المستشار : ' . $m[1];
+        }
+
+        return __($label);
+    }
+
+    /** destinataireLabel() pour l'affichage (traduit en arabe). */
+    public function destinataireLabelAffiche(): ?string
+    {
+        return self::traduireDestinataire($this->destinataireLabel());
+    }
+
+    /**
+     * statutLabel() pour l'affichage. En français, identique à statutLabel()
+     * (qui reste la version enregistrée dans les journaux et les exports).
+     */
+    public function statutLabelAffiche(): string
+    {
+        if (app()->getLocale() !== 'ar') {
+            return $this->statutLabel();
+        }
+
+        $dest = fn () => self::traduireDestinataire($this->destinataireParts()[1]);
+
+        return match ($this->statut_circuit) {
+            'fatou' => 'لدى ديوان العمدة',
+            'service' => 'لدى ' . $dest(),
+            'cloture' => 'مغلقة (' . ($this->resolutionLabel() ? __($this->resolutionLabel()) : 'عولجت من المصلحة') . ')'
+                . ($this->service_assigne
+                    ? (in_array($this->destination_type, ['externe', 'autre'], true) ? ' — إلى ' : ' — من طرف ') . $dest()
+                    : ''),
+            default => 'في الاستقبال',
         };
     }
 

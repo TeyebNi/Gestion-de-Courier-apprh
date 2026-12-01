@@ -1,7 +1,7 @@
 @extends('layouts.master')
 
 @section('title')
-Cabinet de Maire - Circuit des Courriers
+{{ __('Cabinet de Maire - Circuit des Courriers') }}
 @endsection
 
 @section('content')
@@ -13,7 +13,7 @@ Cabinet de Maire - Circuit des Courriers
             <span style="color:#28a745; font-size:32px;">&#10003;</span>
         </div>
         <p style="color:#333; margin-bottom:20px;">{{ session('success') }}</p>
-        <button id="closeSuccessCircuit" class="btn btn-info" style="width:100%;">OK</button>
+        <button id="closeSuccessCircuit" class="btn btn-info" style="width:100%;" title="{{ __('OK') }}" aria-label="{{ __('OK') }}"><i class="fas fa-check"></i></button>
     </div>
 </div>
 <script>
@@ -37,24 +37,24 @@ document.addEventListener('DOMContentLoaded', function () {
         <div class="card">
             <div class="card-header d-flex justify-content-between align-items-center flex-wrap">
                 <h4 class="card-title mb-0" style="font-weight: 700; color: #212529;">
-                    Cabinet de Maire
+                    {{ __('Cabinet de Maire') }}
                 </h4>
                 <form method="GET" action="{{ route('circuit.fatou.index') }}" class="form-inline">
                     <select name="statut" class="form-control form-control-sm mr-2" onchange="this.form.submit()">
-                        <option value="">Tous les statuts</option>
-                        <option value="service" @selected($statut === 'service')>Chez un service</option>
-                        <option value="maire_adjoint" @selected($statut === 'maire_adjoint')>Chez l'Adjoint au Maire</option>
-                        <option value="conseiller" @selected($statut === 'conseiller')>Chez le Conseiller</option>
-                        <option value="externe" @selected($statut === 'externe')>Transmise (autorité externe ou autre)</option>
-                        <option value="cloture" @selected($statut === 'cloture')>Clôturée</option>
+                        <option value="">{{ __('Tous les statuts') }}</option>
+                        <option value="service" @selected($statut === 'service')>{{ __('Chez un service') }}</option>
+                        <option value="maire_adjoint" @selected($statut === 'maire_adjoint')>{{ __('Chez l\'Adjoint au Maire') }}</option>
+                        <option value="conseiller" @selected($statut === 'conseiller')>{{ __('Chez le Conseiller') }}</option>
+                        <option value="externe" @selected($statut === 'externe')>{{ __('Transmise (autorité externe ou autre)') }}</option>
+                        <option value="cloture" @selected($statut === 'cloture')>{{ __('Clôturée') }}</option>
                     </select>
-                    <input type="text" name="search" class="form-control form-control-sm" placeholder="Rechercher par code, objet, téléphone..." value="{{ $search }}" style="min-width:220px;">
-                    <button type="submit" class="btn btn-primary btn-sm ml-2">Rechercher</button>
+                    <input type="text" name="search" class="form-control form-control-sm" placeholder="{{ __('Rechercher par code, objet, téléphone...') }}" value="{{ $search }}" style="min-width:220px;">
+                    <button type="submit" class="btn btn-primary btn-sm ml-2" title="{{ __('Rechercher') }}" aria-label="{{ __('Rechercher') }}"><i class="fas fa-search"></i></button>
                     @if($search || $statut)
-                    <a href="{{ route('circuit.fatou.index') }}" class="btn btn-outline-secondary btn-sm ml-2" title="Réinitialiser">&times;</a>
+                    <a href="{{ route('circuit.fatou.index') }}" class="btn btn-outline-secondary btn-sm ml-2" title="{{ __('Réinitialiser') }}">&times;</a>
                     @endif
                 </form>
-                <a href="{{ route('circuit.fatou.export', ['search' => $search, 'statut' => $statut]) }}" class="btn btn-success btn-sm ml-2" title="Exporter en Excel"><i class="fas fa-file-excel"></i></a>
+                <a href="{{ route('circuit.fatou.export', ['search' => $search, 'statut' => $statut]) }}" class="btn btn-success btn-sm ml-2" title="{{ __('Exporter en Excel') }}"><i class="fas fa-file-excel"></i></a>
             </div>
         </div>
     </div>
@@ -72,10 +72,10 @@ document.addEventListener('DOMContentLoaded', function () {
         <div class="card">
             <div class="card-header">
                 <h4 class="card-title mb-0" style="font-weight: 700; color: #212529;">
-                    Courriers en attente d'annotations
+                    {{ __('Courriers en attente d\'annotations') }}
                 </h4>
                 <p class="text-muted mb-0" style="font-size: 0.9em;">
-                    Portez le dossier au Maire, recueillez ses annotations, puis saisissez-les ici.
+                    {{ __('Portez le dossier au Maire, recueillez ses annotations, puis saisissez-les ici.') }}
                 </p>
             </div>
             <div class="card-body">
@@ -84,16 +84,16 @@ document.addEventListener('DOMContentLoaded', function () {
                     <div class="card-body">
                         <div class="row">
                             <div class="col-md-8">
-                                <p><strong>Code :</strong> {{ $d->reference ?: '—' }}</p>
-                                <p><strong>Objet :</strong> {{ $d->objet ?: '—' }}</p>
-                                <p><strong>Origine :</strong> @include('partials.origine-badge', ['demande' => $d])</p>
-                                <p><strong>Date de réception :</strong> {{ $d->daterecpFormatted() }} @include('partials.anciennete', ['demande' => $d])</p>
+                                <p><strong>{{ __('Code :') }}</strong> {{ $d->reference ?: '—' }}</p>
+                                <p><strong>{{ __('Objet :') }}</strong> {{ $d->objet ?: '—' }}</p>
+                                <p><strong>{{ __('Origine :') }}</strong> @include('partials.origine-badge', ['demande' => $d])</p>
+                                <p><strong>{{ __('Date de réception :') }}</strong> {{ $d->daterecpFormatted() }} @include('partials.anciennete', ['demande' => $d])</p>
                                 @php
                                     $renvoi = $d->historiques()->where('de_statut', 'service')->where('vers_statut', 'fatou')->first();
                                 @endphp
                                 @if($renvoi)
                                 <div class="alert alert-warning mb-0">
-                                    <strong>Courrier renvoyé, à réorienter</strong> ({{ $renvoi->created_at->format('d/m/Y H:i') }})<br>
+                                    <strong>{{ __('Courrier renvoyé, à réorienter') }}</strong> ({{ $renvoi->created_at->format('d/m/Y H:i') }})<br>
                                     {{ $renvoi->commentaire }}
                                 </div>
                                 @endif
@@ -102,47 +102,47 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <form action="{{ route('circuit.decider', $d) }}" method="post">
                                     @csrf
                                     <div class="form-group">
-                                        <label>Annotations du Maire <span class="text-danger">*</span></label>
-                                        <textarea name="remarque_maire" class="form-control" rows="4" placeholder="Ce que le Maire a annoté sur le dossier..." required></textarea>
+                                        <label>{{ __('Annotations du Maire') }} <span class="text-danger">*</span></label>
+                                        <textarea name="remarque_maire" class="form-control" rows="4" placeholder="{{ __('Ce que le Maire a annoté sur le dossier...') }}" required></textarea>
                                     </div>
                                     @php
                                         $preselected = $d->origine === 'interne' ? $orientations->firstWhere('name', $d->origine_detail) : null;
                                     @endphp
                                     <div class="form-group">
-                                        <label>Destination (optionnel)</label>
+                                        <label>{{ __('Destination (optionnel)') }}</label>
                                         <select class="form-control top-category" data-card="{{ $d->id }}" data-preselected="{{ $preselected?->name }}">
-                                            <option value="">Aucun (classer directement)</option>
+                                            <option value="">{{ __('Aucun (classer directement)') }}</option>
                                             {{-- Courrier externe : uniquement une autorité externe.
                                                  Courrier interne : service, Adjoint, Conseiller ou autre. --}}
                                             @if($d->origine === 'externe')
-                                            <option value="externe">Autorité externe (Hakem, Wali...)</option>
+                                            <option value="externe">{{ __('Autorité externe (Hakem, Wali...)') }}</option>
                                             @else
-                                            <option value="service" {{ $preselected ? 'selected' : '' }}>Service</option>
-                                            <option value="maire_adjoint">Adjoint au Maire</option>
-                                            <option value="conseiller">Conseiller</option>
-                                            <option value="autre">Autre (préciser le nom)</option>
+                                            <option value="service" {{ $preselected ? 'selected' : '' }}>{{ __('Service') }}</option>
+                                            <option value="maire_adjoint">{{ __('Adjoint au Maire') }}</option>
+                                            <option value="conseiller">{{ __('Conseiller') }}</option>
+                                            <option value="autre">{{ __('Autre (préciser le nom)') }}</option>
                                             @endif
                                         </select>
                                     </div>
                                     <div class="form-group" id="autre_pick_wrap_{{ $d->id }}" style="display:none;">
-                                        <label>Nom du destinataire</label>
-                                        <input type="text" class="form-control autre-nom" data-card="{{ $d->id }}" maxlength="255" placeholder="Ex : Secrétaire Général...">
-                                        <small class="form-text text-muted">Le courrier sera clôturé comme « Transmis » à ce destinataire.</small>
+                                        <label>{{ __('Nom du destinataire') }}</label>
+                                        <input type="text" class="form-control autre-nom" data-card="{{ $d->id }}" maxlength="255" placeholder="{{ __('Ex : Secrétaire Général...') }}">
+                                        <small class="form-text text-muted">{{ __('Le courrier sera clôturé comme « Transmis » à ce destinataire.') }}</small>
                                     </div>
                                     <div class="form-group" id="externe_pick_wrap_{{ $d->id }}" style="display:none;">
-                                        <label>Quelle autorité ?</label>
+                                        <label>{{ __('Quelle autorité ?') }}</label>
                                         <select class="form-control externe-pick" data-card="{{ $d->id }}">
-                                            <option value="">Sélectionner...</option>
+                                            <option value="">{{ __('Sélectionner...') }}</option>
                                             @foreach(\App\Models\Tabdepot::AUTORITES_EXTERNES as $autorite)
                                             <option value="{{ $autorite }}">{{ $autorite }}</option>
                                             @endforeach
-                                            <option value="__autre__">Autre (préciser)</option>
+                                            <option value="__autre__">{{ __('Autre (préciser)') }}</option>
                                         </select>
-                                        <input type="text" class="form-control mt-2 externe-autre" data-card="{{ $d->id }}" maxlength="255" placeholder="Ex : Ministère de l'Intérieur..." style="display:none;">
-                                        <small class="form-text text-muted">Le courrier sortira du circuit de la commune et sera clôturé comme « Transmis ».</small>
+                                        <input type="text" class="form-control mt-2 externe-autre" data-card="{{ $d->id }}" maxlength="255" placeholder="{{ __('Ex : Ministère de l\'Intérieur...') }}" style="display:none;">
+                                        <small class="form-text text-muted">{{ __('Le courrier sortira du circuit de la commune et sera clôturé comme « Transmis ».') }}</small>
                                     </div>
                                     <div class="form-group" id="service_pick_wrap_{{ $d->id }}" style="display:none;">
-                                        <label>Quel service ?</label>
+                                        <label>{{ __('Quel service ?') }}</label>
                                         <select class="form-control service-pick" data-card="{{ $d->id }}"></select>
                                         {{-- Pas de « Précisez » : le service est reçu par son Chef de Service. --}}
                                     </div>
@@ -150,16 +150,32 @@ document.addEventListener('DOMContentLoaded', function () {
                                         <label id="person_pick_label_{{ $d->id }}"></label>
                                         <select class="form-control person-pick" data-card="{{ $d->id }}"></select>
                                     </div>
+                                    @if($d->origine !== 'externe' && $filesDeCopie->isNotEmpty())
+                                    <details class="form-group">
+                                        <summary style="cursor:pointer;"><i class="fas fa-share"></i> {{ __('Copie pour information (optionnel)') }}</summary>
+                                        <div class="border rounded p-2 mt-1" style="max-height:160px; overflow-y:auto;">
+                                            @foreach($filesDeCopie as $key => $file)
+                                            <div class="form-check">
+                                                <label class="form-check-label" style="padding-left:22px;">
+                                                    <input type="checkbox" class="form-check-input" name="copies[]" value="{{ $key }}" style="opacity:1; visibility:visible; position:absolute; left:0; margin-top:4px;">
+                                                    {{ \App\Models\Tabdepot::traduireDestinataire($file['label']) }}
+                                                </label>
+                                            </div>
+                                            @endforeach
+                                        </div>
+                                        <small class="form-text text-muted">{{ __('Ces destinataires pourront consulter le courrier, sans le traiter.') }}</small>
+                                    </details>
+                                    @endif
                                     <input type="hidden" name="destination_category" id="final_category_{{ $d->id }}" value="">
                                     <input type="hidden" name="destination_value" id="final_value_{{ $d->id }}" value="">
-                                    <button type="submit" class="btn btn-primary btn-block">Enregistrer les annotations</button>
+                                    <button type="submit" class="btn btn-primary btn-block" title="{{ __('Enregistrer les annotations') }}" aria-label="{{ __('Enregistrer les annotations') }}"><i class="fas fa-save"></i></button>
                                 </form>
                             </div>
                         </div>
                     </div>
                 </div>
                 @empty
-                <p class="text-center text-muted">Aucun courrier en attente.</p>
+                <p class="text-center text-muted">{{ __('Aucun courrier en attente.') }}</p>
                 @endforelse
                 <div class="d-flex justify-content-center mt-3">
                     {{ $aEnvoyer->links() }}
@@ -175,19 +191,19 @@ document.addEventListener('DOMContentLoaded', function () {
         <div class="card">
             <div class="card-header">
                 <h4 class="card-title mb-0" style="font-weight: 700; color: #212529;">
-                    Courriers déjà annotés
+                    {{ __('Courriers déjà annotés') }}
                 </h4>
             </div>
             <div class="card-body">
                 <div class="table-responsive">
                     <table class="table">
                         <thead class="text-primary">
-                            <th>Code</th>
-                            <th>Objet</th>
-                            <th>Annotations du Maire</th>
-                            <th>Où se trouve le courrier ?</th>
-                            <th>Dernière mise à jour</th>
-                            <th>Action</th>
+                            <th>{{ __('Code') }}</th>
+                            <th>{{ __('Objet') }}</th>
+                            <th>{{ __('Annotations du Maire') }}</th>
+                            <th>{{ __('Où se trouve le courrier ?') }}</th>
+                            <th>{{ __('Dernière mise à jour') }}</th>
+                            <th>{{ __('Action') }}</th>
                         </thead>
                         <tbody>
                             @forelse($dejaAnnotees as $d)
@@ -196,14 +212,14 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <td class="text-truncate" style="max-width:220px;" title="{{ $d->objet }}">{{ $d->objet ?: '—' }}</td>
                                 <td class="text-truncate" style="max-width:260px;" title="{{ $d->remarque_maire }}">{{ $d->remarque_maire }}</td>
                                 <td>
-                                    <span class="badge {{ \App\Models\Tabdepot::circuitStepBadgeClass($d->statut_circuit) }}">{{ $d->statutLabel() }}</span>
+                                    <span class="badge {{ \App\Models\Tabdepot::circuitStepBadgeClass($d->statut_circuit) }}">{{ $d->statutLabelAffiche() }}</span>
                                 </td>
                                 <td>{{ $d->updated_at->format('d/m/Y H:i') }}</td>
-                                <td><a href="{{ route('circuit.historique', $d) }}" class="btn btn-info btn-sm" title="Voir l'historique complet"><i class="fas fa-history"></i> Historique</a></td>
+                                <td><a href="{{ route('circuit.historique', $d) }}" class="btn btn-info btn-sm" title="{{ __('Voir l\'historique complet') }}"><i class="fas fa-history"></i></a></td>
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="6" class="text-center text-muted">Aucun courrier annoté pour le moment.</td>
+                                <td colspan="6" class="text-center text-muted">{{ __('Aucun courrier annoté pour le moment.') }}</td>
                             </tr>
                             @endforelse
                         </tbody>
@@ -227,12 +243,12 @@ document.addEventListener('DOMContentLoaded', function () {
     // non sélectionnables (le serveur les refuse aussi).
     var SANS_DESTINATAIRE = @json($servicesSansDestinataire);
     var PEOPLE_BY_KIND = {
-        maire_adjoint: @json($peopleByKind['maire_adjoint']),
+        maire_adjoint: @json($peopleByKind['maire_adjoint']->map(fn ($p) => ['value' => $p['value'], 'label' => \App\Models\Tabdepot::traduireDestinataire($p['label'])])),
         conseiller: @json($peopleByKind['conseiller']),
     };
     var PERSON_LABELS = {
-        maire_adjoint: 'Quel Adjoint au Maire ?',
-        conseiller: 'Quel Conseiller ?',
+        maire_adjoint: @json(__('Quel Adjoint au Maire ?')),
+        conseiller: @json(__('Quel Conseiller ?')),
     };
     function populateSelect(select, options, placeholder) {
         select.innerHTML = '';
@@ -246,7 +262,7 @@ document.addEventListener('DOMContentLoaded', function () {
             opt.textContent = name;
             if (SANS_DESTINATAIRE.indexOf(name) !== -1) {
                 opt.disabled = true;
-                opt.textContent = name + ' (aucun compte — créez son Chef de Service)';
+                opt.textContent = name + @json(__(' (aucun compte — créez son Chef de Service)'));
             }
             select.appendChild(opt);
         });
@@ -301,14 +317,14 @@ document.addEventListener('DOMContentLoaded', function () {
             updateExterne(cardId);
         } else if (category === 'service') {
             var servicePick = serviceWrap.querySelector('select');
-            populateSelect(servicePick, ORIENTATIONS, 'Sélectionner un service');
+            populateSelect(servicePick, ORIENTATIONS, @json(__('Sélectionner un service')));
             if (preselectedService) { servicePick.value = preselectedService; }
             serviceWrap.style.display = '';
             setFinal(cardId, 'service', servicePick.value);
         } else if (category === 'maire_adjoint' || category === 'conseiller') {
             var personPick = personWrap.querySelector('select');
             document.getElementById('person_pick_label_' + cardId).textContent = PERSON_LABELS[category];
-            populateLabeledSelect(personPick, PEOPLE_BY_KIND[category] || [], 'Sélectionner...');
+            populateLabeledSelect(personPick, PEOPLE_BY_KIND[category] || [], @json(__('Sélectionner...')));
             personWrap.style.display = '';
             setFinal(cardId, category, personPick.value);
         }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\DemandeHistorique;
+use App\Models\PieceJointe;
 use App\Models\Tabdepot;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
@@ -22,24 +23,24 @@ class TabdepotController extends Controller
     private function applyFilters($query, ?string $search, ?string $statut)
     {
         return $query
-            ->when($search, function ($q) use ($search) {
-                $q->where('reference', 'like', "%{$search}%")
-                  ->orWhere('objet', 'like', "%{$search}%")
-                  ->orWhere('tel', 'like', "%{$search}%");
-            })
+            // Groupé : sinon le « OU » de la recherche annulerait le filtre par statut.
+            ->when($search, fn ($q) => $q->where(fn ($sub) => $sub
+                ->where('reference', 'like', "%{$search}%")
+                ->orWhere('objet', 'like', "%{$search}%")
+                ->orWhere('tel', 'like', "%{$search}%")))
             ->filterByStatut($statut);
     }
 
     public function index(Request $request)
     {
         if (! auth()->user()->canAccessDepot()) {
-            abort(403, "Cette page est réservée à l'accueil et aux administrateurs.");
+            abort(403, __('Cette page est réservée à l\'accueil et aux administrateurs.'));
         }
 
         $search = $request->search;
         $statut = $request->statut;
 
-        $tabdepot = $this->applyFilters(Tabdepot::with('dernierHistorique'), $search, $statut)
+        $tabdepot = $this->applyFilters(Tabdepot::with('dernierHistorique')->withCount('piecesJointes'), $search, $statut)
             ->orderby('id', 'desc')
             ->paginate(10)
             ->appends(['search' => $search, 'statut' => $statut]);
@@ -55,7 +56,7 @@ class TabdepotController extends Controller
     public function exportExcel(Request $request)
     {
         if (! auth()->user()->canAccessDepot()) {
-            abort(403, "Cette page est réservée à l'accueil et aux administrateurs.");
+            abort(403, __('Cette page est réservée à l\'accueil et aux administrateurs.'));
         }
 
         $tabdepots = $this->applyFilters(Tabdepot::query(), $request->search, $request->statut)
@@ -75,7 +76,7 @@ class TabdepotController extends Controller
         // Accueil imprime ce reçu au dépôt ; le Cabinet de Maire réimprime le
         // même document pour le porter physiquement au Maire (voir decide()).
         if (! auth()->user()->canAccessDepot() && ! auth()->user()->canAccessCabinet()) {
-            abort(403, "Cette page est réservée à l'accueil, au Cabinet de Maire et aux administrateurs.");
+            abort(403, __('Cette page est réservée à l\'accueil, au Cabinet de Maire et aux administrateurs.'));
         }
 
         $detailf = Tabdepot::where('id', $idt)->firstOrFail();
@@ -114,15 +115,12 @@ class TabdepotController extends Controller
      */
     public function pieceJointe(Tabdepot $tabdepot)
     {
-        $user = auth()->user();
-        $estSonPropreService = $user->ownsFile($tabdepot->service_assigne);
-
-        if (! $user->canAccessDepot() && ! $user->canAccessCabinet() && ! $estSonPropreService && ! $user->canAccessAllServices()) {
-            abort(403, "Vous n'avez pas accès à cette pièce jointe.");
+        if (! $tabdepot->consultablePar(auth()->user())) {
+            abort(403, __('Vous n\'avez pas accès à cette pièce jointe.'));
         }
 
         if (! $tabdepot->piece_jointe || ! Storage::disk('local')->exists($tabdepot->piece_jointe)) {
-            abort(404, 'Pièce jointe introuvable.');
+            abort(404, __('Pièce jointe introuvable.'));
         }
 
         return Storage::disk('local')->response($tabdepot->piece_jointe);
@@ -136,7 +134,7 @@ class TabdepotController extends Controller
     public function checkTel(Request $request)
     {
         if (! auth()->user()->canAccessDepot()) {
-            abort(403, "Cette page est réservée à l'accueil et aux administrateurs.");
+            abort(403, __('Cette page est réservée à l\'accueil et aux administrateurs.'));
         }
 
         $tel = $request->query('tel');
@@ -167,7 +165,7 @@ class TabdepotController extends Controller
     public function store(Request $request)
     {
         if (! auth()->user()->canAccessDepot()) {
-            abort(403, "Cette page est réservée à l'accueil et aux administrateurs.");
+            abort(403, __('Cette page est réservée à l\'accueil et aux administrateurs.'));
         }
 
         $request->validate([
@@ -177,11 +175,16 @@ class TabdepotController extends Controller
             'tel' => ['nullable', 'regex:/^[234]\d{7}$/'],
             'nni' => ['nullable', 'string', 'max:30'],
             'piece_jointe' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
+            'autres_pieces' => ['nullable', 'array', 'max:' . PieceJointe::NOMBRE_MAX],
+            'autres_pieces.*' => PieceJointe::REGLE,
         ], [
-            'origine.required' => "L'origine est obligatoire.",
-            'tel.regex' => 'Le téléphone doit contenir 8 chiffres et commencer par 2, 3 ou 4.',
-            'piece_jointe.mimes' => 'La pièce jointe doit être une image (JPG, PNG) ou un PDF.',
-            'piece_jointe.max' => 'La pièce jointe ne doit pas dépasser 10 Mo.',
+            'origine.required' => __('L\'origine est obligatoire.'),
+            'tel.regex' => __('Le téléphone doit contenir 8 chiffres et commencer par 2, 3 ou 4.'),
+            'piece_jointe.mimes' => __('La pièce jointe doit être une image (JPG, PNG) ou un PDF.'),
+            'piece_jointe.max' => __('La pièce jointe ne doit pas dépasser 10 Mo.'),
+            'autres_pieces.max' => __('Au plus :nombre_max documents supplémentaires.', ['nombre_max' => PieceJointe::NOMBRE_MAX]),
+            'autres_pieces.*.mimes' => __('Les documents supplémentaires doivent être des images (JPG, PNG), des PDF ou des fichiers Word.'),
+            'autres_pieces.*.max' => __('Chaque document supplémentaire ne doit pas dépasser 10 Mo.'),
         ]);
 
         $demande = Tabdepot::create([
@@ -201,23 +204,25 @@ class TabdepotController extends Controller
         // simultanées) plutôt que saisi manuellement par l'accueil.
         $demande->update(['reference' => sprintf('%03d', $demande->id)]);
 
+        PieceJointe::enregistrer($demande, $request->file('autres_pieces'), 'original');
+
         DemandeHistorique::create([
             'tabdepot_id' => $demande->id,
             'vers_statut' => 'accueil',
             'user_id' => auth()->id(),
         ]);
 
-        return redirect()->route('depot.index')->with('success', "Courrier {$demande->reference} enregistré avec succès.");
+        return redirect()->route('depot.index')->with('success', __('Courrier :reference enregistré avec succès.', ['reference' => $demande->reference]));
     }
 
     public function update(Request $request, Tabdepot $tabdepot)
     {
         if (! auth()->user()->canAccessDepot()) {
-            abort(403, "Cette page est réservée à l'accueil et aux administrateurs.");
+            abort(403, __('Cette page est réservée à l\'accueil et aux administrateurs.'));
         }
 
         if (($tabdepot->statut_circuit ?? 'accueil') !== 'accueil') {
-            abort(403, "Ce courrier a déjà été envoyé dans le circuit et ne peut plus être modifié depuis l'accueil.");
+            abort(403, __('Ce courrier a déjà été envoyé dans le circuit et ne peut plus être modifié depuis l\'accueil.'));
         }
 
         $request->validate([
@@ -227,11 +232,16 @@ class TabdepotController extends Controller
             'tel' => ['nullable', 'regex:/^[234]\d{7}$/'],
             'nni' => ['nullable', 'string', 'max:30'],
             'piece_jointe' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
+            'autres_pieces' => ['nullable', 'array', 'max:' . PieceJointe::NOMBRE_MAX],
+            'autres_pieces.*' => PieceJointe::REGLE,
         ], [
-            'origine.required' => "L'origine est obligatoire.",
-            'tel.regex' => 'Le téléphone doit contenir 8 chiffres et commencer par 2, 3 ou 4.',
-            'piece_jointe.mimes' => 'La pièce jointe doit être une image (JPG, PNG) ou un PDF.',
-            'piece_jointe.max' => 'La pièce jointe ne doit pas dépasser 10 Mo.',
+            'origine.required' => __('L\'origine est obligatoire.'),
+            'tel.regex' => __('Le téléphone doit contenir 8 chiffres et commencer par 2, 3 ou 4.'),
+            'piece_jointe.mimes' => __('La pièce jointe doit être une image (JPG, PNG) ou un PDF.'),
+            'piece_jointe.max' => __('La pièce jointe ne doit pas dépasser 10 Mo.'),
+            'autres_pieces.max' => __('Au plus :nombre_max documents supplémentaires.', ['nombre_max' => PieceJointe::NOMBRE_MAX]),
+            'autres_pieces.*.mimes' => __('Les documents supplémentaires doivent être des images (JPG, PNG), des PDF ou des fichiers Word.'),
+            'autres_pieces.*.max' => __('Chaque document supplémentaire ne doit pas dépasser 10 Mo.'),
         ]);
 
         $piece_jointe = $tabdepot->piece_jointe;
@@ -253,6 +263,8 @@ class TabdepotController extends Controller
             'piece_jointe' => $piece_jointe,
         ]);
 
+        PieceJointe::enregistrer($tabdepot, $request->file('autres_pieces'), 'original');
+
         DemandeHistorique::create([
             'tabdepot_id' => $tabdepot->id,
             // Simple note, pas un changement d'étape (voir Tabdepot::dernierHistorique()).
@@ -262,29 +274,29 @@ class TabdepotController extends Controller
             'commentaire' => 'Informations du courrier modifiées par ' . auth()->user()->name . '.',
         ]);
 
-        return redirect()->route('depot.index')->with('success', "Courrier {$tabdepot->reference} modifié avec succès.");
+        return redirect()->route('depot.index')->with('success', __('Courrier :reference modifié avec succès.', ['reference' => $tabdepot->reference]));
     }
 
     public function destroy(Tabdepot $tabdepot)
     {
         if (! auth()->user()->canAccessDepot()) {
-            abort(403, "Cette page est réservée à l'accueil et aux administrateurs.");
+            abort(403, __('Cette page est réservée à l\'accueil et aux administrateurs.'));
         }
 
         if (($tabdepot->statut_circuit ?? 'accueil') !== 'accueil') {
-            abort(403, "Ce courrier a déjà été envoyé dans le circuit et ne peut plus être supprimé depuis l'accueil.");
+            abort(403, __('Ce courrier a déjà été envoyé dans le circuit et ne peut plus être supprimé depuis l\'accueil.'));
         }
 
         $reference = $tabdepot->reference;
         $tabdepot->delete();
 
-        return redirect()->route('depot.index')->with('success', "Courrier {$reference} supprimé avec succès.");
+        return redirect()->route('depot.index')->with('success', __('Courrier :reference supprimé avec succès.', ['reference' => $reference]));
     }
 
     public function trashed(Request $request)
     {
         if (! auth()->user()->canAccessDepot()) {
-            abort(403, "Cette page est réservée à l'accueil et aux administrateurs.");
+            abort(403, __('Cette page est réservée à l\'accueil et aux administrateurs.'));
         }
 
         $search = $request->search;
@@ -305,19 +317,19 @@ class TabdepotController extends Controller
     public function restore($id)
     {
         if (! auth()->user()->canAccessDepot()) {
-            abort(403, "Cette page est réservée à l'accueil et aux administrateurs.");
+            abort(403, __('Cette page est réservée à l\'accueil et aux administrateurs.'));
         }
 
         $tabdepot = Tabdepot::onlyTrashed()->findOrFail($id);
         $tabdepot->restore();
 
-        return redirect()->route('depot.trashed')->with('success', "Courrier {$tabdepot->reference} restauré avec succès.");
+        return redirect()->route('depot.trashed')->with('success', __('Courrier :reference restauré avec succès.', ['reference' => $tabdepot->reference]));
     }
 
     public function emptyTrash()
     {
         if (! auth()->user()->isFullAdmin()) {
-            abort(403, "Seuls les administrateurs peuvent vider la corbeille.");
+            abort(403, __('Seuls les administrateurs peuvent vider la corbeille.'));
         }
 
         $demandes = Tabdepot::onlyTrashed()->get();
@@ -325,16 +337,17 @@ class TabdepotController extends Controller
             if ($demande->piece_jointe) {
                 Storage::disk('local')->delete($demande->piece_jointe);
             }
+            $demande->piecesJointes->each->supprimer();
             $demande->forceDelete();
         }
 
-        return redirect()->route('depot.trashed')->with('success', $demandes->count() . ' courrier(s) supprimé(s) définitivement.');
+        return redirect()->route('depot.trashed')->with('success', __(':count courrier(s) supprimé(s) définitivement.', ['count' => $demandes->count()]));
     }
 
     public function forceDelete($id)
     {
         if (! auth()->user()->isFullAdmin()) {
-            abort(403, "Seuls les administrateurs peuvent supprimer définitivement un courrier.");
+            abort(403, __('Seuls les administrateurs peuvent supprimer définitivement un courrier.'));
         }
 
         $tabdepot = Tabdepot::onlyTrashed()->findOrFail($id);
@@ -342,9 +355,10 @@ class TabdepotController extends Controller
         if ($tabdepot->piece_jointe) {
             Storage::disk('local')->delete($tabdepot->piece_jointe);
         }
+        $tabdepot->piecesJointes->each->supprimer();
         $tabdepot->forceDelete();
 
-        return redirect()->route('depot.trashed')->with('success', "Courrier {$reference} supprimé définitivement.");
+        return redirect()->route('depot.trashed')->with('success', __('Courrier :reference supprimé définitivement.', ['reference' => $reference]));
     }
 }
 

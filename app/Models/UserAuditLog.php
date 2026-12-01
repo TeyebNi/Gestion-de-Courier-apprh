@@ -32,6 +32,7 @@ class UserAuditLog extends Model
             'updated' => 'Modification de compte',
             'deleted' => 'Suppression de compte',
             'password_reset' => 'Réinitialisation de mot de passe',
+            'password_changed' => 'Changement de mot de passe (par le titulaire)',
             default => $this->action,
         };
     }
@@ -43,6 +44,7 @@ class UserAuditLog extends Model
             'updated' => 'badge-info',
             'deleted' => 'badge-danger',
             'password_reset' => 'badge-warning',
+            'password_changed' => 'badge-primary',
             default => 'badge-secondary',
         };
     }

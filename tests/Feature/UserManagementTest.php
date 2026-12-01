@@ -53,6 +53,34 @@ class UserManagementTest extends TestCase
         $this->assertTrue($newUser->isMaireAdjoint());
     }
 
+    public function test_mauritanian_abbreviated_names_are_accepted(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+
+        $this->actingAs($admin)->post('/utilisateurs', [
+            'name' => 'Abdallah O/ Eleyouta',
+            'email' => 'abdallah@commune.mr',
+            'password' => 'motdepasse123',
+            'password_confirmation' => 'motdepasse123',
+            'role' => 'user',
+            'role_kind' => 'conseiller',
+            'role_title' => 'Conseiller au cabinet du Maire',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('users', ['name' => 'Abdallah O/ Eleyouta']);
+
+        // Toujours refusé : caractères sans rapport avec un nom.
+        $this->actingAs($admin)->post('/utilisateurs', [
+            'name' => '<script>',
+            'email' => 'pirate@commune.mr',
+            'password' => 'motdepasse123',
+            'password_confirmation' => 'motdepasse123',
+            'role' => 'user',
+            'role_kind' => 'conseiller',
+            'role_title' => 'Conseiller X',
+        ])->assertSessionHasErrors('name');
+    }
+
     public function test_a_maire_adjoint_requires_a_rank(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);

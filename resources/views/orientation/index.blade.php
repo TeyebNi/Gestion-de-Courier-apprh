@@ -1,7 +1,7 @@
 @extends('layouts.master')
 
 @section('title')
-Orientation
+{{ __('Orientation') }}
 @endsection
 
 @section('content')
@@ -10,12 +10,12 @@ Orientation
         <div class="card">
             <div class="card-header d-flex justify-content-between align-items-center flex-wrap">
                 <h4 class="card-title mb-0" style="font-weight: 700; color: #212529;">
-                    Gestion des Orientations
-                    <button class="btn btn-primary btn-sm ml-2" data-toggle="modal" data-target="#exampleModal">Nouvelle Orientation</button>
+                    {{ __('Gestion des Orientations') }}
+                    <button class="btn btn-primary btn-sm ml-2" data-toggle="modal" data-target="#exampleModal" title="{{ __('Nouveau service') }}" aria-label="{{ __('Nouveau service') }}"><i class="fas fa-plus"></i></button>
                 </h4>
                 <div class="d-flex align-items-center flex-wrap">
                     @include('partials.search-box', ['route' => 'orientation.index', 'placeholder' => 'Rechercher une orientation...'])
-                    <a href="{{ route('orientation.export') }}" class="btn btn-success btn-sm" title="Exporter en Excel"><i class="fas fa-file-excel"></i></a>
+                    <a href="{{ route('orientation.export') }}" class="btn btn-success btn-sm" title="{{ __('Exporter en Excel') }}"><i class="fas fa-file-excel"></i></a>
                 </div>
             </div>
             <div class="card-body">
@@ -34,8 +34,8 @@ Orientation
                     <table class="table">
                         <thead class="text-primary">
                             <th>N°</th>
-                            <th>Orientation</th>
-                            <th class="text-right">Action</th>
+                            <th>{{ __('Orientation') }}</th>
+                            <th class="text-right">{{ __('Action') }}</th>
                         </thead>
                         <tbody>
                             @forelse($orientation as $key => $c)
@@ -43,17 +43,17 @@ Orientation
                                 <td>{{ $orientation->firstItem() + $key }}</td>
                                 <td>{{ $c->name }}</td>
                                 <td class="text-right">
-                                    <a data-id="{{ $c->id }}" data-name="{{ $c->name }}" data-toggle="modal" data-target="#exampleModal-edit" class="btn btn-success btn-sm" title="Modifier"><i class="now-ui-icons ui-2_settings-90"></i></a>
-                                    <a data-id="{{ $c->id }}" data-toggle="modal" data-target="#exampleModal-delete" class="btn btn-danger btn-sm" title="Supprimer"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg></a>
+                                    <a data-id="{{ $c->id }}" data-name="{{ $c->name }}" data-toggle="modal" data-target="#exampleModal-edit" class="btn btn-success btn-sm" title="{{ __('Modifier') }}"><i class="now-ui-icons ui-2_settings-90"></i></a>
+                                    <a data-id="{{ $c->id }}" data-toggle="modal" data-target="#exampleModal-delete" class="btn btn-danger btn-sm" title="{{ __('Supprimer') }}"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg></a>
                                 </td>
                             </tr>
                             @empty
                             <tr>
                                 <td colspan="3" class="text-center text-muted">
                                     @if($search)
-                                        Aucune orientation ne correspond à « {{ $search }} ».
+                                        {{ __('Aucune orientation ne correspond à « :search ».', ['search' => $search]) }}
                                     @else
-                                        Aucune orientation enregistrée pour le moment.
+                                        {{ __('Aucune orientation enregistrée pour le moment.') }}
                                     @endif
                                 </td>
                             </tr>
@@ -77,8 +77,8 @@ Orientation
   <div class="modal-dialog  modal-notify modal-lg modal-right modal-success" role="document">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title" id="exampleModalLabel">Ajouter Orientation</h5>
-        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+        <h5 class="modal-title" id="exampleModalLabel">{{ __('Ajouter Orientation') }}</h5>
+        <button type="button" class="close" data-dismiss="modal" aria-label="{{ __('Close') }}">
           <span aria-hidden="true">&times;</span>
         </button>
       </div>
@@ -90,16 +90,16 @@ Orientation
 
         <div class="input-group">
           <div class="input-group-prepend">
-            <span class="input-group-text">Orientation</span>
+            <span class="input-group-text">{{ __('Orientation') }}</span>
           </div>
-          <input type="text" class="form-control" id="orientation_name" name="name" placeholder="Ex: État Civil, Urbanisme, Finances..." maxlength="255">
+          <input type="text" class="form-control" id="orientation_name" name="name" placeholder="{{ __('Ex: État Civil, Urbanisme, Finances...') }}" maxlength="255">
           <span class="text-danger" data-error-for="name"></span>
         </div>
 
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-warning" data-dismiss="modal" title="Fermer"><i class="now-ui-icons ui-1_simple-remove"></i></button>
-        <button type="submit" id="orientationBtn" class="btn btn-success" title="Ajouter"><i class="now-ui-icons ui-1_check"></i></button>
+        <button type="button" class="btn btn-warning" data-dismiss="modal" title="{{ __('Fermer') }}"><i class="now-ui-icons ui-1_simple-remove"></i></button>
+        <button type="submit" id="orientationBtn" class="btn btn-success" title="{{ __('Ajouter') }}"><i class="now-ui-icons ui-1_check"></i></button>
       </div>
       </form>
     </div>
@@ -111,8 +111,8 @@ Orientation
   <div class="modal-dialog  modal-notify modal-lg modal-right modal-success" role="document">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title" id="exampleModalLabel">Modifier l'Orientation</h5>
-        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+        <h5 class="modal-title" id="exampleModalLabel">{{ __('Modifier l\'Orientation') }}</h5>
+        <button type="button" class="close" data-dismiss="modal" aria-label="{{ __('Close') }}">
           <span aria-hidden="true">&times;</span>
         </button>
       </div>
@@ -122,14 +122,14 @@ Orientation
         <div class="modal-body">
           <div class="input-group">
             <div class="input-group-prepend">
-              <span class="input-group-text">Orientation</span>
+              <span class="input-group-text">{{ __('Orientation') }}</span>
             </div>
-            <input type="text" class="form-control" id="edit_orientation_name" name="name" placeholder="Ex: État Civil, Urbanisme, Finances..." maxlength="255">
+            <input type="text" class="form-control" id="edit_orientation_name" name="name" placeholder="{{ __('Ex: État Civil, Urbanisme, Finances...') }}" maxlength="255">
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-warning" data-dismiss="modal" title="Fermer"><i class="now-ui-icons ui-1_simple-remove"></i></button>
-          <button type="submit" class="btn btn-success" title="Modifier"><i class="now-ui-icons ui-1_check"></i></button>
+          <button type="button" class="btn btn-warning" data-dismiss="modal" title="{{ __('Fermer') }}"><i class="now-ui-icons ui-1_simple-remove"></i></button>
+          <button type="submit" class="btn btn-success" title="{{ __('Modifier') }}"><i class="now-ui-icons ui-1_check"></i></button>
         </div>
       </form>
     </div>
@@ -141,8 +141,8 @@ Orientation
   <div class="modal-dialog notifi modal-lg modal-right modal-danger" role="document">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title" id="exampleModalLabel">Supprimer l'Orientation</h5>
-        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+        <h5 class="modal-title" id="exampleModalLabel">{{ __('Supprimer l\'Orientation') }}</h5>
+        <button type="button" class="close" data-dismiss="modal" aria-label="{{ __('Close') }}">
           <span aria-hidden="true">&times;</span>
         </button>
       </div>
@@ -150,11 +150,11 @@ Orientation
         @csrf
         @method('DELETE')
         <div class="modal-body">
-          <p>Voulez-vous vraiment supprimer cette orientation ?</p>
+          <p>{{ __('Voulez-vous vraiment supprimer cette orientation ?') }}</p>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-warning" data-dismiss="modal" title="Annuler"><i class="now-ui-icons ui-1_simple-remove"></i></button>
-          <button type="submit" class="btn btn-success" title="Oui, Supprimer"><i class="now-ui-icons ui-1_check"></i></button>
+          <button type="button" class="btn btn-warning" data-dismiss="modal" title="{{ __('Annuler') }}"><i class="now-ui-icons ui-1_simple-remove"></i></button>
+          <button type="submit" class="btn btn-success" title="{{ __('Oui, Supprimer') }}"><i class="now-ui-icons ui-1_check"></i></button>
         </div>
       </form>
     </div>
@@ -168,7 +168,7 @@ Orientation
             <span style="color:#28a745; font-size:32px;">&#10003;</span>
         </div>
         <p style="color:#333; margin-bottom:20px;">{{ session('success') }}</p>
-        <button id="closeOrientationEditSuccess" class="btn btn-info" style="width:100%;">OK</button>
+        <button id="closeOrientationEditSuccess" class="btn btn-info" style="width:100%;" title="{{ __('OK') }}" aria-label="{{ __('OK') }}"><i class="fas fa-check"></i></button>
     </div>
 </div>
 @endif
@@ -180,7 +180,7 @@ Orientation
             <span style="color:#dc3545; font-size:32px;">&#10007;</span>
         </div>
         <p style="color:#333; margin-bottom:20px;">{{ session('error') }}</p>
-        <button id="closeOrientationError" class="btn btn-danger" style="width:100%;">OK</button>
+        <button id="closeOrientationError" class="btn btn-danger" style="width:100%;" title="{{ __('OK') }}" aria-label="{{ __('OK') }}"><i class="fas fa-check"></i></button>
     </div>
 </div>
 @endif
@@ -222,9 +222,9 @@ document.addEventListener('DOMContentLoaded', function () {
         <div style="margin:0 auto 16px; width:64px; height:64px; border-radius:50%; border:3px solid #28a745; display:flex; align-items:center; justify-content:center;">
             <span style="color:#28a745; font-size:32px;">&#10003;</span>
         </div>
-        <h5 style="margin-bottom:8px;">Succès !</h5>
+        <h5 style="margin-bottom:8px;">{{ __('Succès !') }}</h5>
         <p id="orientationSuccessDetails" style="color:#666; margin-bottom:20px;"></p>
-        <button id="closeOrientationSuccess" class="btn btn-info" style="width:100%;">OK</button>
+        <button id="closeOrientationSuccess" class="btn btn-info" style="width:100%;" title="{{ __('OK') }}" aria-label="{{ __('OK') }}"><i class="fas fa-check"></i></button>
     </div>
 </div>
 

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}">
 
 <head>
     <meta charset="utf-8" />
@@ -60,6 +60,35 @@
         .table thead th:last-child {
             border-right: none !important;
         }
+        /* ---- Interface en arabe : lecture de droite à gauche ---- */
+        html[dir="rtl"] body,
+        html[dir="rtl"] .btn,
+        html[dir="rtl"] .form-control,
+        html[dir="rtl"] h1, html[dir="rtl"] h2, html[dir="rtl"] h3, html[dir="rtl"] h4, html[dir="rtl"] h5,
+        html[dir="rtl"] .sidebar .nav p,
+        html[dir="rtl"] .card-title,
+        html[dir="rtl"] .card-category {
+            font-family: Tahoma, "Segoe UI", Arial, sans-serif;
+        }
+        html[dir="rtl"] body { text-align: right; }
+        html[dir="rtl"] .table th, html[dir="rtl"] .table td { text-align: right; }
+        html[dir="rtl"] .table th:last-child, html[dir="rtl"] .table td:last-child { border-right: 2px solid #adb5bd; }
+        html[dir="rtl"] .table th:first-child, html[dir="rtl"] .table td:first-child { border-right: none; }
+        html[dir="rtl"] .text-right { text-align: left !important; }
+        html[dir="rtl"] .ml-2 { margin-left: 0 !important; margin-right: .5rem !important; }
+        html[dir="rtl"] .mr-2 { margin-right: 0 !important; margin-left: .5rem !important; }
+        html[dir="rtl"] .dropdown-menu-right { right: auto; left: 0; text-align: right; }
+        html[dir="rtl"] .modal-header .close { margin: -1rem auto -1rem -1rem; }
+        html[dir="rtl"] .custom-file-label::after { right: auto; left: 0; border-left: none; border-right: inherit; }
+        html[dir="rtl"] .sidebar .nav i { float: right; margin-right: 0; margin-left: 12px; }
+        html[dir="rtl"] .sidebar .nav p { text-align: right; }
+        html[dir="rtl"] .sidebar .logo a.logo-mini { float: right; margin-left: 12px; margin-right: 10px; }
+        @media (min-width: 992px) {
+            html[dir="rtl"] .sidebar { left: auto; right: 0; }
+            html[dir="rtl"] .main-panel { float: left; }
+        }
+        /* Sélecteur de langue */
+        .lang-switch { font-weight: 700; padding: 0.5rem 0.7rem; }
     </style>
 </head>
 
@@ -68,10 +97,10 @@
         <div class="sidebar" data-color="blue"><!-- Tip 1: You can change the color sidebar using: data-color="blue | green | orange | red | yellow"-->
             <div class="logo">
                 <a href="{{ route('dashboard') }}" class="simple-text logo-mini">
-                    Gt
+                    {{ __('Gt') }}
                 </a>
                 <a href="{{ route('dashboard') }}" class="simple-text logo-normal">
-                    Courier
+                    {{ __('Courier') }}
                 </a>
             </div>
             <div class="sidebar-wrapper">
@@ -79,14 +108,14 @@
                     <li class="{{ request()->routeIs('dashboard') ? 'active' : '' }}">
                         <a href="{{ route('dashboard') }}">
                             <i class="now-ui-icons design_app"></i>
-                            <p>Dashboard</p>
+                            <p>{{ __('Dashboard') }}</p>
                         </a>
                     </li>
                     @if(auth()->check() && auth()->user()->isFullAdmin())
                     <li class="{{ request()->is('orientation*') ? 'active' : '' }}">
                         <a href="{{ route('orientation.index') }}">
                             <i class="now-ui-icons location_compass-05"></i>
-                            <p>Orientation</p>
+                            <p>{{ __('Orientation') }}</p>
                         </a>
                     </li>
                     @endif
@@ -99,9 +128,9 @@
                         <a href="{{ route('depot.index') }}">
                             <i class="now-ui-icons files_box"></i>
                             <p>
-                                Dépôt des Courriers
+                                {{ __('Dépôt des Courriers') }}
                                 @if($pendingSendCount > 0)
-                                    <span class="badge badge-warning" title="En attente d'envoi au Cabinet">{{ $pendingSendCount }}</span>
+                                    <span class="badge badge-warning" title="{{ __('En attente d\'envoi au Cabinet') }}">{{ $pendingSendCount }}</span>
                                 @endif
                             </p>
                         </a>
@@ -109,7 +138,15 @@
                     <li class="{{ request()->is('depot-corbeille*') ? 'active' : '' }}">
                         <a href="{{ route('depot.trashed') }}">
                             <i class="fas fa-trash-restore"></i>
-                            <p>Corbeille</p>
+                            <p>{{ __('Corbeille') }}</p>
+                        </a>
+                    </li>
+                    @endif
+                    @if(auth()->user()->canAccessDepart())
+                    <li class="{{ request()->is('courrier-depart*') ? 'active' : '' }}">
+                        <a href="{{ route('depart.index') }}">
+                            <i class="fas fa-paper-plane"></i>
+                            <p>{{ __('Courrier Départ') }}</p>
                         </a>
                     </li>
                     @endif
@@ -117,7 +154,7 @@
                     <li class="{{ request()->is('circuit/fatou*') ? 'active' : '' }}">
                         <a href="{{ route('circuit.fatou.index') }}">
                             <i class="now-ui-icons arrows-1_share-66"></i>
-                            <p>Circuit - Cabinet de Maire</p>
+                            <p>{{ __('Circuit - Cabinet de Maire') }}</p>
                         </a>
                     </li>
                     @endif
@@ -125,7 +162,7 @@
                     <li class="{{ request()->is('circuit/service*') ? 'active' : '' }}">
                         <a href="{{ route('circuit.service.index') }}">
                             <i class="now-ui-icons {{ auth()->user()->specialServiceLabel() ? 'users_single-02' : 'business_briefcase-24' }}"></i>
-                            <p>{{ auth()->user()->specialServiceLabel() ? 'Mes Courriers' : 'Courriers du Service' }}</p>
+                            <p>{{ __(auth()->user()->specialServiceLabel() ? 'Mes Courriers' : 'Courriers du Service') }}</p>
                         </a>
                     </li>
                     @endif
@@ -133,7 +170,15 @@
                     <li class="{{ request()->is('circuit/suivi*') ? 'active' : '' }}">
                         <a href="{{ route('circuit.suivi') }}">
                             <i class="now-ui-icons ui-1_zoom-bold"></i>
-                            <p>Suivi des Courriers</p>
+                            <p>{{ __('Suivi des Courriers') }}</p>
+                        </a>
+                    </li>
+                    @endif
+                    @if(auth()->user()->canAccessRapports())
+                    <li class="{{ request()->is('rapports*') ? 'active' : '' }}">
+                        <a href="{{ route('rapports.index') }}">
+                            <i class="fas fa-chart-bar"></i>
+                            <p>{{ __('Rapport mensuel') }}</p>
                         </a>
                     </li>
                     @endif
@@ -141,7 +186,7 @@
                     <li class="{{ request()->is('utilisateurs*') ? 'active' : '' }}">
                         <a href="{{ route('users.index') }}">
                             <i class="now-ui-icons users_single-02"></i>
-                            <p>{{ auth()->user()->canManageUsers() ? 'Les Utilisateurs' : 'Destinataires' }}</p>
+                            <p>{{ __(auth()->user()->canManageUsers() ? 'Les Utilisateurs' : 'Destinataires') }}</p>
                         </a>
                     </li>
                     @endif
@@ -160,9 +205,9 @@
                                 <span class="navbar-toggler-bar bar3"></span>
                             </button>
                         </div>
-                        <a class="navbar-brand" style="font-weight: 700; color: #212529; font-size: 1.15em;" href="{{ route('dashboard') }}">{{ request()->routeIs('dashboard') ? 'Gestion de Courier' : '' }}</a>
+                        <a class="navbar-brand" style="font-weight: 700; color: #212529; font-size: 1.15em;" href="{{ route('dashboard') }}">{{ request()->routeIs('dashboard') ? __('Gestion de Courier') : '' }}</a>
                     </div>
-                    <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navigation" aria-controls="navigation-index" aria-expanded="false" aria-label="Toggle navigation">
+                    <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navigation" aria-controls="navigation-index" aria-expanded="false" aria-label="{{ __('Toggle navigation') }}">
                         <span class="navbar-toggler-bar navbar-kebab"></span>
                         <span class="navbar-toggler-bar navbar-kebab"></span>
                         <span class="navbar-toggler-bar navbar-kebab"></span>
@@ -170,7 +215,7 @@
                     <div class="collapse navbar-collapse justify-content-end" id="navigation">
                         <form method="GET" action="{{ url()->current() }}">
                             <div class="input-group no-border">
-                                <input type="text" class="form-control"   name="search" value="{{ request('search') }}"  placeholder="Rechercher...">
+                                <input type="text" class="form-control"   name="search" value="{{ request('search') }}"  placeholder="{{ __('Rechercher...') }}">
                                 <button type="submit" class="input-group-addon" style="border:none; background:transparent;">
                                     <i class="now-ui-icons ui-1_zoom-bold"></i>
                                 </button>
@@ -189,6 +234,9 @@
                                     ? \App\Models\Tabdepot::where('vue_accueil', false)->count()
                                     : 0;
                                 $circuitPendingTotal = $accueilPendingCount + $cabinetPendingCount + $nouvellesAnnotationsCount;
+                                // Courriers qui attendent à cette étape depuis plus de JOURS_EN_RETARD jours.
+                                $accueilRetardCount = $accueilPendingCount ? \App\Models\Tabdepot::enRetard()->where('statut_circuit', 'accueil')->count() : 0;
+                                $cabinetRetardCount = $cabinetPendingCount ? \App\Models\Tabdepot::enRetard()->where('statut_circuit', 'fatou')->count() : 0;
                             @endphp
                             <li class="nav-item dropdown">
                                 <a class="nav-link dropdown-toggle" href="#" id="circuitBellDropdown" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" style="position:relative;">
@@ -198,28 +246,30 @@
                                     @endif
                                 </a>
                                 <div class="dropdown-menu dropdown-menu-right" aria-labelledby="circuitBellDropdown" style="min-width:320px;">
-                                    <span class="dropdown-item-text"><strong>En attente de traitement</strong></span>
+                                    <span class="dropdown-item-text"><strong>{{ __('En attente de traitement') }}</strong></span>
                                     <div class="dropdown-divider"></div>
                                     @if(auth()->user()->canAccessDepot())
                                         <a class="dropdown-item" href="{{ route('depot.index') }}" style="white-space:normal;">
-                                            <span class="badge badge-secondary">Accueil</span>
-                                            <div>{{ $accueilPendingCount }} courrier(s) à transmettre au Cabinet</div>
+                                            <span class="badge badge-secondary">{{ __('Accueil') }}</span>
+                                            <div>{{ __(':n courrier(s) à transmettre au Cabinet', ['n' => $accueilPendingCount]) }}</div>
+                                            @if($accueilRetardCount)<div class="text-danger"><i class="fas fa-exclamation-triangle"></i> {{ __('dont :n en retard', ['n' => $accueilRetardCount]) }}</div>@endif
                                         </a>
                                         <div class="dropdown-divider"></div>
                                         {{-- Ce qui compte pour l'Accueil : un courrier a avancé
                                              (orienté ou classé par le Cabinet), pas le texte des annotations. --}}
                                         @if($nouvellesAnnotationsCount > 0)
                                         <a class="dropdown-item" href="{{ route('circuit.suivi') }}" style="white-space:normal;">
-                                            <span class="badge badge-warning">Suivi</span>
-                                            <div>{{ $nouvellesAnnotationsCount }} courrier(s) orienté(s) ou classé(s) par le Cabinet</div>
+                                            <span class="badge badge-warning">{{ __('Suivi') }}</span>
+                                            <div>{{ __(':n courrier(s) orienté(s) ou classé(s) par le Cabinet', ['n' => $nouvellesAnnotationsCount]) }}</div>
                                         </a>
                                         <div class="dropdown-divider"></div>
                                         @endif
                                     @endif
                                     @if(auth()->user()->canAccessCabinet())
                                         <a class="dropdown-item" href="{{ route('circuit.fatou.index') }}" style="white-space:normal;">
-                                            <span class="badge badge-info">Cabinet de Maire</span>
-                                            <div>{{ $cabinetPendingCount }} courrier(s) en attente d'annotations</div>
+                                            <span class="badge badge-info">{{ __('Cabinet de Maire') }}</span>
+                                            <div>{{ __(':n courrier(s) en attente d\'annotations', ['n' => $cabinetPendingCount]) }}</div>
+                                            @if($cabinetRetardCount)<div class="text-danger"><i class="fas fa-exclamation-triangle"></i> {{ __('dont :n en retard', ['n' => $cabinetRetardCount]) }}</div>@endif
                                         </a>
                                         <div class="dropdown-divider"></div>
                                     @endif
@@ -242,7 +292,7 @@
                                     @endif
                                 </a>
                                 <div class="dropdown-menu dropdown-menu-right" aria-labelledby="notifBellDropdown" style="min-width:320px;">
-                                    <span class="dropdown-item-text"><strong>Notifications</strong></span>
+                                    <span class="dropdown-item-text"><strong>{{ __('Notifications') }}</strong></span>
                                     <div class="dropdown-divider"></div>
                                     @forelse($recentNotifs as $n)
                                         <a class="dropdown-item" href="{{ route('notifications.index') }}" style="white-space:normal;">
@@ -252,19 +302,26 @@
                                         </a>
                                         <div class="dropdown-divider"></div>
                                     @empty
-                                        <span class="dropdown-item-text text-muted">Aucune nouvelle notification.</span>
+                                        <span class="dropdown-item-text text-muted">{{ __('Aucune nouvelle notification.') }}</span>
                                         <div class="dropdown-divider"></div>
                                     @endforelse
-                                    <a class="dropdown-item text-center" href="{{ route('notifications.index') }}"><strong>Voir toutes les notifications</strong></a>
+                                    <a class="dropdown-item text-center" href="{{ route('notifications.index') }}"><strong>{{ __('Voir toutes les notifications') }}</strong></a>
                                 </div>
                             </li>
                             @endif
+                            <li class="nav-item">
+                                @if(app()->getLocale() === 'ar')
+                                <a class="nav-link lang-switch" href="{{ route('langue', 'fr') }}" title="Passer l'interface en français" lang="fr">FR</a>
+                                @else
+                                <a class="nav-link lang-switch" href="{{ route('langue', 'ar') }}" title="التحويل إلى العربية" lang="ar">ع</a>
+                                @endif
+                            </li>
                             <li class="nav-item dropdown">
                                 <a class="nav-link dropdown-toggle" href="#" id="userAccountDropdown" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
                                     <i class="now-ui-icons users_single-02"></i>
                                     <p>
                                         <span class="d-lg-none d-md-block">
-                                            {{ auth()->check() ? auth()->user()->name : 'Compte' }}
+                                            {{ auth()->check() ? auth()->user()->name : __('Compte') }}
                                         </span>
                                     </p>
                                 </a>
@@ -274,11 +331,12 @@
                                             <strong>{{ auth()->user()->name }}</strong><br>
                                             <small class="text-muted">{{ auth()->user()->email }}</small><br>
                                             <span class="badge badge-{{ auth()->user()->isAdmin() ? 'danger' : 'info' }}">
-                                                {{ auth()->user()->isAdmin() ? 'Admin' : 'User' }}
+                                                {{ __(auth()->user()->isAdmin() ? 'Admin' : 'User') }}
                                             </span>
                                         </span>
                                         <div class="dropdown-divider"></div>
-                                        <a class="dropdown-item" href="{{ route('auth.login.logout') }}"><i class="now-ui-icons media-1_button-power"></i> Logout</a>
+                                        <a class="dropdown-item" href="{{ route('compte.edit') }}"><i class="fas fa-key"></i> {{ __('Mon compte / mot de passe') }}</a>
+                                        <a class="dropdown-item" href="{{ route('auth.login.logout') }}"><i class="now-ui-icons media-1_button-power"></i> {{ __('Logout') }}</a>
                                     @endauth
                                 </div>
                             </li>
@@ -299,7 +357,7 @@
                         <ul>
                             <li>
                                 <a href="https://www.creative-tim.com">
-                                    Courier
+                                    {{ __('Courier') }}
                                 </a>
                             </li>
                             <li>
@@ -318,7 +376,7 @@
                         &copy;
                         <script>
                             document.write(new Date().getFullYear())
-                        </script>, Service Informatique.
+                        </script>, {{ __('Service Informatique') }}.
                     </div>
                 </div>
             </footer>
@@ -373,6 +431,17 @@
     }
 }
 </style>
+
+<script>
+// Boutons en icônes : leur nom (attribut title) s'affiche immédiatement en
+// infobulle au survol, sur toutes les pages — y compris pour les boutons
+// ajoutés après coup (délégation via "selector"). L'infobulle est retirée à
+// l'ouverture d'une fenêtre, pour ne pas rester figée à l'écran.
+$(function () {
+    $('body').tooltip({ selector: '.btn[title]', trigger: 'hover', container: 'body', boundary: 'window' });
+    $(document).on('show.bs.modal click', function () { $('.tooltip').remove(); });
+});
+</script>
 
 <script>
 // Impression directe : tout lien ".js-print" charge son document (PDF ou page)

@@ -111,6 +111,26 @@ class User extends Authenticatable
     }
 
     /**
+     * Registre du courrier départ : tenu par le bureau d'ordre (Accueil) et
+     * le Cabinet, qui enregistrent ce que la commune envoie.
+     */
+    public function canAccessDepart(): bool
+    {
+        return $this->canAccessDepot() || $this->canAccessCabinet();
+    }
+
+    /**
+     * Rapport mensuel d'activité : l'Accueil (bureau d'ordre, qui enregistre
+     * tout le courrier), le Cabinet (qui suit les retards) et les admins.
+     * Pas les services : le rapport montre la charge de tous les autres. Il
+     * ne contient que des chiffres, jamais d'annotations du Maire.
+     */
+    public function canAccessRapports(): bool
+    {
+        return $this->canAccessDepot() || $this->canAccessCabinet();
+    }
+
+    /**
      * Files de courriers de ce compte (valeurs de Tabdepot.service_assigne) :
      * la sienne propre, plus — pour un Chef de Service — celle du service
      * qu'il dirige. Le Cabinet oriente vers « Service X » : c'est son Chef de

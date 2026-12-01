@@ -34,6 +34,6 @@ class ServiceNotificationController extends Controller
 
         $notification->update(['is_read' => true]);
 
-        return redirect()->route('notifications.index')->with('success', 'Notification marquée comme lue.');
+        return redirect()->route('notifications.index')->with('success', __('Notification marquée comme lue.'));
     }
 }

@@ -105,8 +105,8 @@ class UserController extends Controller
                 ->first();
 
             return [$field => $holder
-                ? "« {$service} » est déjà attribué à {$holder->name} ({$holder->specialServiceLabel()}). Deux comptes ne peuvent pas occuper le même poste."
-                : "« {$service} » est déjà le nom d'un service existant. Choisissez un autre nom/titre."];
+                ? __('« :service » est déjà attribué à :name (:role). Deux comptes ne peuvent pas occuper le même poste.', ['service' => $service, 'name' => $holder->name, 'role' => __($holder->specialServiceLabel())])
+                : __('« :service » est déjà le nom d\'un service existant. Choisissez un autre nom/titre.', ['service' => $service])];
         }
 
         return null;
@@ -158,9 +158,9 @@ class UserController extends Controller
             && ($request === null || ($request->role === 'user' && $this->isSpecialAccount($request->role_kind)));
 
         if (! $allowed) {
-            abort(403, auth()->user()->canAccessCabinet()
+            abort(403, __(auth()->user()->canAccessCabinet()
                 ? "Le Cabinet de Maire ne peut gérer que les comptes Adjoint au Maire, Chef de Service et Conseiller."
-                : "Cette page est réservée aux administrateurs habilités à gérer les comptes.");
+                : "Cette page est réservée aux administrateurs habilités à gérer les comptes."));
         }
     }
 
@@ -189,7 +189,8 @@ class UserController extends Controller
         $this->authorizeAccountManagement(null, $request);
 
         $request->validate([
-            'name' => ['required', 'string', 'max:255', "regex:/^[\pL\s'-]+$/u"],
+            // « / » et « . » : noms mauritaniens abrégés (O/ = Ould, M/ = Mint).
+            'name' => ['required', 'string', 'max:255', "regex:/^[\pL\s'.\/-]+$/u"],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
             'tel' => [Rule::requiredIf($this->willAccessDepot($request)), 'nullable', 'regex:/^[234]\d{7}$/', Rule::unique('users', 'tel')],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
@@ -200,15 +201,15 @@ class UserController extends Controller
             'ordre' => [Rule::requiredIf($request->role_kind === 'maire_adjoint'), 'nullable', 'integer', 'min:1'],
             'service' => ['nullable', 'string', 'max:255'],
         ], [
-            'name.regex' => "Le nom ne doit contenir que des lettres, espaces, apostrophes et tirets.",
-            'email.unique' => 'Cet email est déjà utilisé par un autre utilisateur.',
-            'tel.required' => "Le téléphone est obligatoire pour ce compte, qui a accès à l'Accueil (utilisé pour identifier qui a déposé un courrier, et pour se connecter).",
-            'tel.regex' => 'Le téléphone doit contenir 8 chiffres et commencer par 2, 3 ou 4.',
-            'tel.unique' => 'Ce téléphone est déjà utilisé par un autre utilisateur.',
-            'division_of.required' => 'Veuillez choisir de quel service dépend ce compte.',
-            'division_of.in' => 'Veuillez choisir un service valide.',
-            'role_title.required' => 'Veuillez indiquer le titre de ce poste.',
-            'ordre.required' => "Le rang de l'Adjoint au Maire est obligatoire : c'est lui qui identifie le poste (1er, 2e Adjoint...).",
+            'name.regex' => __('Le nom ne doit contenir que des lettres, espaces, apostrophes, tirets, points et « / » (ex : O/, M/).'),
+            'email.unique' => __('Cet email est déjà utilisé par un autre utilisateur.'),
+            'tel.required' => __('Le téléphone est obligatoire pour ce compte, qui a accès à l\'Accueil (utilisé pour identifier qui a déposé un courrier, et pour se connecter).'),
+            'tel.regex' => __('Le téléphone doit contenir 8 chiffres et commencer par 2, 3 ou 4.'),
+            'tel.unique' => __('Ce téléphone est déjà utilisé par un autre utilisateur.'),
+            'division_of.required' => __('Veuillez choisir de quel service dépend ce compte.'),
+            'division_of.in' => __('Veuillez choisir un service valide.'),
+            'role_title.required' => __('Veuillez indiquer le titre de ce poste.'),
+            'ordre.required' => __('Le rang de l\'Adjoint au Maire est obligatoire : c\'est lui qui identifie le poste (1er, 2e Adjoint...).'),
         ]);
 
         $isAdminOrFatou = in_array($request->role, ['admin', 'fatou']);
@@ -247,13 +248,13 @@ class UserController extends Controller
 
         $this->logAudit('created', $user, 'Rôle : ' . ($user->isAdmin() ? 'Admin' : ucfirst($request->role)) . '. Service : ' . ($user->service ?: 'Aucun') . '.');
 
-        return redirect()->route('users.index')->with('success', "Compte de {$user->name} créé avec succès.");
+        return redirect()->route('users.index')->with('success', __('Compte de :name créé avec succès.', ['name' => $user->name]));
     }
 
     public function auditLog(Request $request)
     {
         if (! auth()->user()->canManageUsers()) {
-            abort(403, "Cette page est réservée aux administrateurs habilités à gérer les comptes.");
+            abort(403, __('Cette page est réservée aux administrateurs habilités à gérer les comptes.'));
         }
 
         $search = $request->input('search');
@@ -273,7 +274,7 @@ class UserController extends Controller
     public function exportExcel()
     {
         if (! auth()->user()->canManageUsers()) {
-            abort(403, "Cette page est réservée aux administrateurs habilités à gérer les comptes.");
+            abort(403, __('Cette page est réservée aux administrateurs habilités à gérer les comptes.'));
         }
 
         $users = User::orderby('id', 'asc')->get();
@@ -291,7 +292,7 @@ class UserController extends Controller
     $this->authorizeAccountManagement($user, $request);
 
     $request->validate([
-        'name' => ['required', 'string', 'max:255', "regex:/^[\pL\s'-]+$/u"],
+        'name' => ['required', 'string', 'max:255', "regex:/^[\pL\s'.\/-]+$/u"],
         'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
         'tel' => [Rule::requiredIf($this->willAccessDepot($request)), 'nullable', 'regex:/^[234]\d{7}$/', Rule::unique('users', 'tel')->ignore($user->id)],
         'role' => ['required', 'in:admin,user,fatou'],
@@ -304,19 +305,19 @@ class UserController extends Controller
         'can_access_cabinet' => ['nullable', 'boolean'],
         'can_access_all_services' => ['nullable', 'boolean'],
     ], [
-        'name.regex' => "Le nom ne doit contenir que des lettres, espaces, apostrophes et tirets.",
-        'email.unique' => 'Cet email est déjà utilisé par un autre utilisateur.',
-        'tel.required' => "Le téléphone est obligatoire pour ce compte, qui a accès à l'Accueil (utilisé pour identifier qui a déposé un courrier, et pour se connecter).",
-        'tel.regex' => 'Le téléphone doit contenir 8 chiffres et commencer par 2, 3 ou 4.',
-        'tel.unique' => 'Ce téléphone est déjà utilisé par un autre utilisateur.',
-        'division_of.required' => 'Veuillez choisir de quel service dépend ce compte.',
-        'division_of.in' => 'Veuillez choisir un service valide.',
-        'role_title.required' => 'Veuillez indiquer le titre de ce poste.',
-        'ordre.required' => "Le rang de l'Adjoint au Maire est obligatoire : c'est lui qui identifie le poste (1er, 2e Adjoint...).",
+        'name.regex' => __('Le nom ne doit contenir que des lettres, espaces, apostrophes, tirets, points et « / » (ex : O/, M/).'),
+        'email.unique' => __('Cet email est déjà utilisé par un autre utilisateur.'),
+        'tel.required' => __('Le téléphone est obligatoire pour ce compte, qui a accès à l\'Accueil (utilisé pour identifier qui a déposé un courrier, et pour se connecter).'),
+        'tel.regex' => __('Le téléphone doit contenir 8 chiffres et commencer par 2, 3 ou 4.'),
+        'tel.unique' => __('Ce téléphone est déjà utilisé par un autre utilisateur.'),
+        'division_of.required' => __('Veuillez choisir de quel service dépend ce compte.'),
+        'division_of.in' => __('Veuillez choisir un service valide.'),
+        'role_title.required' => __('Veuillez indiquer le titre de ce poste.'),
+        'ordre.required' => __('Le rang de l\'Adjoint au Maire est obligatoire : c\'est lui qui identifie le poste (1er, 2e Adjoint...).'),
     ]);
 
     if ($user->isAdmin() && $request->role === 'user' && User::where('role', 'admin')->count() <= 1) {
-        return redirect()->route('users.index')->with('error', 'Impossible de rétrograder le dernier administrateur.');
+        return redirect()->route('users.index')->with('error', __('Impossible de rétrograder le dernier administrateur.'));
     }
 
     $willManageUsers = $request->role === 'admin' && $request->boolean('can_manage_users');
@@ -326,7 +327,7 @@ class UserController extends Controller
         ->exists();
 
     if ($user->canManageUsers() && ! $willManageUsers && ! $otherAdminsCanManageUsers) {
-        return redirect()->route('users.index')->with('error', "Impossible de retirer l'accès à \"Les Utilisateurs\" : aucun autre administrateur ne pourrait plus gérer les comptes.");
+        return redirect()->route('users.index')->with('error', __('Impossible de retirer l\'accès à "Les Utilisateurs" : aucun autre administrateur ne pourrait plus gérer les comptes.'));
     }
 
     $isAdminOrFatou = in_array($request->role, ['admin', 'fatou']);
@@ -351,7 +352,7 @@ class UserController extends Controller
     $oldKey = $user->service;
     $oldKind = $user->role_kind;
     if ($oldKind !== null && $oldKind !== $specialKind && ($enCours = $user->courriersEnCoursCount()) > 0) {
-        return back()->withErrors(['role_kind' => "Ce poste a encore {$enCours} courrier(s) en cours : terminez-les avant de changer la fonction de ce compte."])->withInput();
+        return back()->withErrors(['role_kind' => __('Ce poste a encore :encours courrier(s) en cours : terminez-les avant de changer la fonction de ce compte.', ['encours' => $enCours])])->withInput();
     }
 
     $user->update([
@@ -377,7 +378,7 @@ class UserController extends Controller
 
     $this->logAudit('updated', $user, 'Rôle : ' . ($user->isAdmin() ? 'Admin' : 'User') . '. Service : ' . ($user->service ?: 'Aucun') . '.');
 
-    return redirect()->route('users.index')->with('success', "{$roleLabel} {$user->name} mis à jour avec succès. Nouveau rôle : " . ($user->isAdmin() ? 'Admin' : 'User') . ". Service : " . ($user->service ?: 'Aucun') . ".");
+    return redirect()->route('users.index')->with('success', __(':rolelabel :name mis à jour avec succès. Nouveau rôle : :user. Service : :aucun.', ['rolelabel' => $roleLabel, 'name' => $user->name, 'user' => ($user->isAdmin() ? 'Admin' : 'User'), 'aucun' => ($user->service ?: 'Aucun')]));
 }
     public function resetPassword(Request $request, User $user)
     {
@@ -391,7 +392,7 @@ class UserController extends Controller
 
         $this->logAudit('password_reset', $user);
 
-        return redirect()->route('users.index')->with('success', "Mot de passe de {$user->name} réinitialisé avec succès.");
+        return redirect()->route('users.index')->with('success', __('Mot de passe de :name réinitialisé avec succès.', ['name' => $user->name]));
     }
 
     public function destroy(User $user)
@@ -399,20 +400,20 @@ class UserController extends Controller
         $this->authorizeAccountManagement($user);
 
         if ($user->id === auth()->id()) {
-            return redirect()->route('users.index')->with('error', 'Vous ne pouvez pas supprimer votre propre compte.');
+            return redirect()->route('users.index')->with('error', __('Vous ne pouvez pas supprimer votre propre compte.'));
         }
 
         // Seul un administrateur complet est protégé : un compte Accueil (admin
         // restreint) doit pouvoir être supprimé quand l'agent quitte son poste.
         if ($user->isFullAdmin()) {
-            return redirect()->route('users.index')->with('error', 'Impossible de supprimer un compte administrateur.');
+            return redirect()->route('users.index')->with('error', __('Impossible de supprimer un compte administrateur.'));
         }
 
         // Un poste avec des courriers en cours ne disparaît pas : ils
         // n'auraient plus de destinataire. Pour remplacer la personne, on
         // modifie le compte (nom, email, mot de passe) — le poste reste.
         if (($enCours = $user->courriersEnCoursCount()) > 0) {
-            return redirect()->route('users.index')->with('error', "Impossible de supprimer {$user->name} : ce poste a encore {$enCours} courrier(s) en cours. Pour remplacer la personne, modifiez plutôt le compte (nom, email, mot de passe) : le poste et ses courriers restent.");
+            return redirect()->route('users.index')->with('error', __('Impossible de supprimer :name : ce poste a encore :encours courrier(s) en cours. Pour remplacer la personne, modifiez plutôt le compte (nom, email, mot de passe) : le poste et ses courriers restent.', ['name' => $user->name, 'encours' => $enCours]));
         }
 
         $this->logAudit('deleted', $user);
@@ -420,6 +421,6 @@ class UserController extends Controller
         $name = $user->name;
         $user->delete();
 
-        return redirect()->route('users.index')->with('success', "Utilisateur {$name} supprimé avec succès.");
+        return redirect()->route('users.index')->with('success', __('Utilisateur :name supprimé avec succès.', ['name' => $name]));
     }
 }

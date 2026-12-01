@@ -28,7 +28,7 @@
                 @csrf
 
                 <div class="mb-3">
-                    <label for="login" class="form-label">Email ou Téléphone</label>
+                    <label for="login" class="form-label">{{ __('Email ou Téléphone') }}</label>
                     <div class="input-group">
                         <span class="input-group-text">&#9993;</span>
                         <input id="login" type="text" class="form-control @error('login') is-invalid @enderror"
@@ -40,12 +40,12 @@
                 </div>
 
                 <div class="mb-3">
-                    <label for="password" class="form-label">Mot de passe</label>
+                    <label for="password" class="form-label">{{ __('Mot de passe') }}</label>
                     <div class="input-group">
                         <span class="input-group-text">&#128274;</span>
                         <input id="password" type="password" class="form-control @error('password') is-invalid @enderror"
                                name="password" required autocomplete="current-password">
-                        <button class="btn btn-outline-secondary" type="button" id="togglePassword" style="min-width: 42px;">
+                        <button class="btn btn-outline-secondary" type="button" id="togglePassword" style="min-width: 42px;" title="{{ __('Afficher / masquer le mot de passe') }}" aria-label="{{ __('Afficher / masquer le mot de passe') }}">
                             <span id="toggleIcon">&#128065;</span>
                         </button>
                     </div>
@@ -56,7 +56,7 @@
 
                 <div class="d-grid">
                     <button type="submit" class="btn btn-primary">
-                        Se connecter
+                        {{ __('Se connecter') }}
                     </button>
                 </div>
             </form>
@@ -65,11 +65,11 @@
 
     <div class="mt-3 text-center">
         @if (Route::has('register'))
-            <a href="{{ route('register') }}">Créer un compte</a>
+            <a href="{{ route('register') }}">{{ __('Créer un compte') }}</a>
         @endif
         @if (Route::has('password.request'))
             <span class="mx-1">|</span>
-            <a href="{{ route('password.request') }}">Mot de passe oublié ?</a>
+            <a href="{{ route('password.request') }}">{{ __('Mot de passe oublié ?') }}</a>
         @endif
     </div>
 

@@ -6,8 +6,8 @@
 --}}
 <form method="GET" action="{{ route($route) }}" class="form-inline mr-2">
     <input type="text" name="search" class="form-control form-control-sm" placeholder="{{ $placeholder }}" value="{{ $search }}" style="min-width:{{ $minWidth ?? 260 }}px;">
-    <button type="submit" class="btn btn-primary btn-sm ml-2">Rechercher</button>
+    <button type="submit" class="btn btn-primary btn-sm ml-2" title="{{ __('Rechercher') }}" aria-label="{{ __('Rechercher') }}"><i class="fas fa-search"></i></button>
     @if($search)
-    <a href="{{ route($route) }}" class="btn btn-outline-secondary btn-sm ml-2" title="Réinitialiser la recherche">&times;</a>
+    <a href="{{ route($route) }}" class="btn btn-outline-secondary btn-sm ml-2" title="{{ __('Réinitialiser la recherche') }}">&times;</a>
     @endif
 </form>

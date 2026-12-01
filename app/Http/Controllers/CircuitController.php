@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CourrierCopie;
 use App\Models\DemandeHistorique;
 use App\Models\Orientation;
+use App\Models\PieceJointe;
 use App\Models\ServiceNotification;
 use App\Models\Tabdepot;
 use App\Models\User;
@@ -32,16 +34,67 @@ class CircuitController extends Controller
     }
 
     /**
+     * Destinataires possibles d'une copie pour information : identifiant de
+     * file => [libellé, type]. Services ayant un compte pour la recevoir,
+     * Adjoints au Maire (par rang), Conseillers (par titre) — jamais de nom.
+     */
+    private function filesDeCopie()
+    {
+        $services = collect(Orientation::namesWithDestinataire())->sort()
+            ->mapWithKeys(fn ($name) => [$name => ['label' => Tabdepot::serviceName($name), 'type' => 'service']]);
+
+        $adjoints = User::where('role_kind', 'maire_adjoint')->whereNotNull('service')
+            ->orderByRaw('ordre IS NULL, ordre')->get(['service', 'ordre'])
+            ->mapWithKeys(fn ($u) => [$u->service => ['label' => $u->ordre ? Tabdepot::adjointLabel($u->ordre) : $u->service, 'type' => 'maire_adjoint']]);
+
+        $conseillers = User::where('role_kind', 'conseiller')->whereNotNull('service')->orderBy('service')->pluck('service')
+            ->mapWithKeys(fn ($title) => [$title => ['label' => $title, 'type' => 'conseiller']]);
+
+        return $services->union($adjoints)->union($conseillers);
+    }
+
+    /**
+     * Enregistre les copies pour information et prévient chaque destinataire.
+     */
+    private function enregistrerCopies(Tabdepot $tabdepot, $copies): void
+    {
+        if ($copies->isEmpty()) {
+            return;
+        }
+
+        $files = $this->filesDeCopie();
+
+        foreach ($copies as $destinataire) {
+            $copie = CourrierCopie::firstOrCreate(
+                ['tabdepot_id' => $tabdepot->id, 'destinataire' => $destinataire],
+                ['destination_type' => $files[$destinataire]['type'] ?? null]
+            );
+
+            if ($copie->wasRecentlyCreated) {
+                ServiceNotification::create([
+                    'service' => $destinataire,
+                    'iddmd' => $tabdepot->id,
+                    'message' => "Courrier {$tabdepot->reference} reçu en copie, pour information.",
+                ]);
+            }
+        }
+
+        // Simple note (pas un changement d'étape, voir Tabdepot::dernierHistorique()).
+        $this->logHistorique($tabdepot, $tabdepot->statut_circuit, $tabdepot->statut_circuit,
+            'Copie pour information : ' . $copies->map(fn ($c) => $files[$c]['label'] ?? $c)->implode(', '));
+    }
+
+    /**
      * Accueil : envoyer une demande vers Fatou.
      */
     public function sendToFatou(Tabdepot $tabdepot)
     {
         if (! auth()->user()->canAccessDepot()) {
-            abort(403, "Cette page est réservée à l'accueil et aux administrateurs.");
+            abort(403, __('Cette page est réservée à l\'accueil et aux administrateurs.'));
         }
 
         if ($tabdepot->statut_circuit !== 'accueil') {
-            abort(403, "Ce courrier n'est plus à l'accueil, il ne peut pas être renvoyé au Cabinet depuis ici.");
+            abort(403, __('Ce courrier n\'est plus à l\'accueil, il ne peut pas être renvoyé au Cabinet depuis ici.'));
         }
 
         $ancien = $tabdepot->statut_circuit;
@@ -55,7 +108,7 @@ class CircuitController extends Controller
 
         $this->logHistorique($tabdepot, $ancien, 'fatou');
 
-        return back()->with('success', 'Le courrier a été envoyé au Cabinet.');
+        return back()->with('success', __('Le courrier a été envoyé au Cabinet.'));
     }
 
     /**
@@ -130,7 +183,9 @@ class CircuitController extends Controller
             ->paginate(10, ['*'], 'annotees_page')
             ->appends(['search' => $search, 'statut' => $statut]);
 
-        return view('circuit.fatou', compact('aEnvoyer', 'orientations', 'peopleByKind', 'servicesSansDestinataire', 'dejaAnnotees', 'search', 'statut'));
+        $filesDeCopie = $this->filesDeCopie();
+
+        return view('circuit.fatou', compact('aEnvoyer', 'orientations', 'peopleByKind', 'servicesSansDestinataire', 'dejaAnnotees', 'search', 'statut', 'filesDeCopie'));
     }
 
     /**
@@ -175,20 +230,35 @@ class CircuitController extends Controller
     public function decide(Request $request, Tabdepot $tabdepot)
     {
         if (! auth()->user()->canAccessCabinet()) {
-            abort(403, "Cette page est réservée au Cabinet de Maire et aux administrateurs.");
+            abort(403, __('Cette page est réservée au Cabinet de Maire et aux administrateurs.'));
         }
 
         if ($tabdepot->statut_circuit !== 'fatou') {
-            abort(403, "Ce courrier n'est pas en attente d'annotations du Maire.");
+            abort(403, __('Ce courrier n\'est pas en attente d\'annotations du Maire.'));
         }
 
         $request->validate([
             'remarque_maire' => ['required', 'string', 'max:2000'],
             'destination_category' => ['nullable', Rule::in(['service', 'maire_adjoint', 'conseiller', 'externe', 'autre'])],
             'destination_value' => ['nullable', 'string', 'max:255'],
+            'copies' => ['nullable', 'array'],
+            'copies.*' => ['string', 'max:255'],
         ], [
-            'remarque_maire.required' => "Les annotations du Maire sont obligatoires.",
+            'remarque_maire.required' => __('Les annotations du Maire sont obligatoires.'),
         ]);
+
+        // Copies pour information : uniquement vers des files réelles de la
+        // commune (services, Adjoints, Conseillers), et pas pour un courrier
+        // externe (qui ne circule pas dans les services).
+        $copies = collect($request->input('copies', []))->filter()->unique()->values();
+        if ($copies->isNotEmpty()) {
+            if ($tabdepot->origine === 'externe') {
+                return back()->withErrors(['copies' => __('Un courrier externe ne peut pas être envoyé en copie aux services.')])->withInput();
+            }
+            if ($copies->diff($this->filesDeCopie()->keys())->isNotEmpty()) {
+                return back()->withErrors(['copies' => __('Veuillez choisir des destinataires en copie valides.')])->withInput();
+            }
+        }
 
         $category = $request->destination_category ?: null;
         $value = $request->destination_value ?: null;
@@ -197,12 +267,12 @@ class CircuitController extends Controller
         // Conseillers : il est soit classé, soit transmis à une autorité
         // externe (Hakem, Wali...).
         if ($tabdepot->origine === 'externe' && $category !== null && $category !== 'externe') {
-            return back()->withErrors(['destination_value' => "Un courrier externe ne peut être que classé ou transmis à une autorité externe."])->withInput();
+            return back()->withErrors(['destination_value' => __('Un courrier externe ne peut être que classé ou transmis à une autorité externe.')])->withInput();
         }
 
         // Et inversement : l'autorité externe n'est proposée qu'au courrier externe.
         if ($tabdepot->origine !== 'externe' && $category === 'externe') {
-            return back()->withErrors(['destination_value' => "Un courrier interne ne peut pas être transmis à une autorité externe."])->withInput();
+            return back()->withErrors(['destination_value' => __('Un courrier interne ne peut pas être transmis à une autorité externe.')])->withInput();
         }
 
         if ($category === 'externe' || $category === 'autre') {
@@ -211,9 +281,9 @@ class CircuitController extends Controller
             // aucun compte de l'application derrière, rien d'autre à vérifier.
             $value = trim((string) $value);
             if ($value === '') {
-                return back()->withErrors(['destination_value' => $category === 'externe'
+                return back()->withErrors(['destination_value' => __($category === 'externe'
                     ? "Veuillez préciser l'autorité externe destinataire."
-                    : 'Veuillez saisir le nom du destinataire.'])->withInput();
+                    : 'Veuillez saisir le nom du destinataire.')])->withInput();
             }
 
             // Le courrier sort du circuit de la commune (personne ici ne le
@@ -226,6 +296,7 @@ class CircuitController extends Controller
                 'service_assigne' => $value,
                 'destination_type' => $category,
                 'resolution_service' => 'transmettre',
+                'cloture_le' => now(),
                 'vue_accueil' => false,
             ]);
 
@@ -237,7 +308,9 @@ class CircuitController extends Controller
                     . ($category === 'externe' ? " — Transmise à l'autorité externe : " : ' — Transmise à : ') . $value
             );
 
-            return back()->with('success', "Les annotations ont été enregistrées et le courrier transmis à : {$value}.");
+            $this->enregistrerCopies($tabdepot, $copies);
+
+            return back()->with('success', __('Les annotations ont été enregistrées et le courrier transmis à : :value.', ['value' => $value]));
         }
 
         if ($category !== null) {
@@ -249,14 +322,14 @@ class CircuitController extends Controller
                 : User::where('role_kind', $category)->pluck('service');
 
             if (! $value || ! $validValues->contains($value)) {
-                $label = $category === 'service' ? 'un service' : 'une personne';
-                return back()->withErrors(['destination_value' => "Veuillez choisir {$label} valide."])->withInput();
+                $label = __($category === 'service' ? 'un service' : 'une personne');
+                return back()->withErrors(['destination_value' => __('Veuillez choisir :label valide.', ['label' => $label])])->withInput();
             }
 
             // Un service sans aucun compte (ni Chef de Service, ni agent) :
             // le courrier n'arriverait chez personne.
             if ($category === 'service' && ! in_array($value, Orientation::namesWithDestinataire(), true)) {
-                return back()->withErrors(['destination_value' => "Le {$value} n'a encore aucun compte pour recevoir les courriers : créez d'abord son Chef de Service."])->withInput();
+                return back()->withErrors(['destination_value' => __('Le :value n\'a encore aucun compte pour recevoir les courriers : créez d\'abord son Chef de Service.', ['value' => $value])])->withInput();
             }
         }
 
@@ -274,6 +347,7 @@ class CircuitController extends Controller
             // corrects, au lieu de tomber sur le texte générique par défaut
             // ("traitée par le service") qui ne s'applique pas ici.
             'resolution_service' => $destination ? null : 'classer',
+            'cloture_le' => $destination ? null : now(),
             'vue_accueil' => false,
         ]);
 
@@ -293,9 +367,11 @@ class CircuitController extends Controller
             ]);
         }
 
-        return back()->with('success', $destination
+        $this->enregistrerCopies($tabdepot, $copies->reject(fn ($c) => $c === $destination));
+
+        return back()->with('success', __($destination
             ? 'Les annotations ont été enregistrées et le courrier envoyé.'
-            : 'Les annotations ont été enregistrées et le courrier classé.');
+            : 'Les annotations ont été enregistrées et le courrier classé.'));
     }
 
     /**
@@ -327,7 +403,7 @@ class CircuitController extends Controller
         $user = auth()->user();
 
         if (! $user->isAdmin() && empty($user->service)) {
-            abort(403, "Cette page est réservée aux agents de service et aux administrateurs.");
+            abort(403, __('Cette page est réservée aux agents de service et aux administrateurs.'));
         }
 
         // Le statut ne concerne que les demandes traitées (leur type de
@@ -336,7 +412,7 @@ class CircuitController extends Controller
         $search = $request->search;
         $statut = $request->statut;
 
-        $demandes = $this->serviceQuery('service', $user, $search)->with('dernierHistorique')
+        $demandes = $this->serviceQuery('service', $user, $search)->with('dernierHistorique')->withCount('piecesJointes')
             ->orderByDesc('id')
             ->paginate(10, ['*'], 'demandes_page')
             ->appends(['search' => $search, 'statut' => $statut]);
@@ -348,7 +424,19 @@ class CircuitController extends Controller
             ->paginate(10, ['*'], 'traitees_page')
             ->appends(['search' => $search, 'statut' => $statut]);
 
-        return view('circuit.service', compact('demandes', 'demandesTraitees', 'search', 'statut'));
+        // Courriers reçus en copie, pour information (lecture seule).
+        $enCopie = $user->fileKeys() === []
+            ? null
+            : Tabdepot::whereHas('copies', fn ($q) => $q->whereIn('destinataire', $user->fileKeys()))
+                ->when($search, fn ($q) => $q->where(fn ($sub) => $sub
+                    ->where('reference', 'like', "%{$search}%")
+                    ->orWhere('objet', 'like', "%{$search}%")
+                    ->orWhere('tel', 'like', "%{$search}%")))
+                ->orderByDesc('id')
+                ->paginate(10, ['*'], 'copies_page')
+                ->appends(['search' => $search, 'statut' => $statut]);
+
+        return view('circuit.service', compact('demandes', 'demandesTraitees', 'enCopie', 'search', 'statut'));
     }
 
     /**
@@ -361,7 +449,7 @@ class CircuitController extends Controller
         $user = auth()->user();
 
         if (! $user->isAdmin() && empty($user->service)) {
-            abort(403, "Cette page est réservée aux agents de service et aux administrateurs.");
+            abort(403, __('Cette page est réservée aux agents de service et aux administrateurs.'));
         }
 
         $search = $request->search;
@@ -400,17 +488,17 @@ class CircuitController extends Controller
         $user = auth()->user();
 
         if (! $user->canAccessAllServices() && ! $user->ownsFile($tabdepot->service_assigne)) {
-            abort(403, "Ce courrier n'est pas assigné à votre service.");
+            abort(403, __('Ce courrier n\'est pas assigné à votre service.'));
         }
 
         if ($tabdepot->statut_circuit !== 'service') {
-            abort(403, "Ce courrier n'est pas en attente de traitement par un service.");
+            abort(403, __('Ce courrier n\'est pas en attente de traitement par un service.'));
         }
 
         $request->validate([
             'motif' => ['required', 'string', 'max:1000'],
         ], [
-            'motif.required' => 'Indiquez pourquoi ce courrier ne vous concerne pas : le Cabinet en a besoin pour le réorienter.',
+            'motif.required' => __('Indiquez pourquoi ce courrier ne vous concerne pas : le Cabinet en a besoin pour le réorienter.'),
         ]);
 
         $quiRenvoie = $tabdepot->destinataireLabel();
@@ -428,7 +516,7 @@ class CircuitController extends Controller
 
         $this->logHistorique($tabdepot, 'service', 'fatou', 'Renvoyé au Cabinet par : ' . $quiRenvoie . ' — Motif : ' . $request->motif);
 
-        return back()->with('success', 'Le courrier a été renvoyé au Cabinet pour être réorienté.');
+        return back()->with('success', __('Le courrier a été renvoyé au Cabinet pour être réorienté.'));
     }
 
     /**
@@ -440,26 +528,40 @@ class CircuitController extends Controller
         $user = auth()->user();
 
         if (! $user->canAccessAllServices() && ! $user->ownsFile($tabdepot->service_assigne)) {
-            abort(403, "Ce courrier n'est pas assigné à votre service.");
+            abort(403, __('Ce courrier n\'est pas assigné à votre service.'));
         }
 
         if ($tabdepot->statut_circuit !== 'service') {
-            abort(403, "Ce courrier n'est pas en attente de traitement par un service.");
+            abort(403, __('Ce courrier n\'est pas en attente de traitement par un service.'));
         }
 
         $request->validate([
             'resolution' => ['required', 'in:traiter,classer,convoquer'],
+            'note_service' => ['nullable', 'string', 'max:2000'],
+            'reponses' => ['nullable', 'array', 'max:' . PieceJointe::NOMBRE_MAX],
+            'reponses.*' => PieceJointe::REGLE,
         ], [
-            'resolution.required' => "Veuillez choisir une résolution (Traiter, Classer ou Convoquer).",
+            'resolution.required' => __('Veuillez choisir une résolution (Traiter, Classer ou Convoquer).'),
+            'reponses.*.mimes' => __('La réponse jointe doit être une image (JPG, PNG), un PDF ou un fichier Word.'),
+            'reponses.*.max' => __('Chaque document joint ne doit pas dépasser 10 Mo.'),
         ]);
+
+        $note = trim((string) $request->note_service) ?: null;
 
         $tabdepot->update([
             'statut_circuit' => 'cloture',
             'resolution_service' => $request->resolution,
+            'note_service' => $note,
+            'cloture_le' => now(),
         ]);
 
+        $reponses = $request->file('reponses') ?? [];
+        PieceJointe::enregistrer($tabdepot, $reponses, 'reponse');
+
         // Sans nom de personne (rang/titre/service), comme partout ailleurs.
-        $this->logHistorique($tabdepot, 'service', 'cloture', $tabdepot->resolutionLabel() . ' par : ' . $tabdepot->destinataireLabel());
+        $this->logHistorique($tabdepot, 'service', 'cloture', $tabdepot->resolutionLabel() . ' par : ' . $tabdepot->destinataireLabel()
+            . ($note ? ' — Suite donnée : ' . $note : '')
+            . (count($reponses) ? ' — ' . count($reponses) . ' document(s) de réponse joint(s)' : ''));
 
         // La demande est traitée : la notification qui l'annonçait n'a plus
         // besoin d'apparaître comme "à traiter" dans la cloche du service.
@@ -473,7 +575,7 @@ class CircuitController extends Controller
             default => 'Le courrier a été marqué comme traité.',
         };
 
-        return back()->with('success', $message);
+        return back()->with('success', __($message));
     }
 
     /**
@@ -502,7 +604,7 @@ class CircuitController extends Controller
     public function suiviIndex(Request $request)
     {
         if (! auth()->user()->canAccessSuivi()) {
-            abort(403, "Cette page est réservée à l'accueil et aux administrateurs.");
+            abort(403, __('Cette page est réservée à l\'accueil et aux administrateurs.'));
         }
 
         // Visiter Suivi vaut consultation : les annotations fraîchement saisies
@@ -537,7 +639,7 @@ class CircuitController extends Controller
     public function suiviExportExcel(Request $request)
     {
         if (! auth()->user()->canAccessSuivi()) {
-            abort(403, "Cette page est réservée à l'accueil et aux administrateurs.");
+            abort(403, __('Cette page est réservée à l\'accueil et aux administrateurs.'));
         }
 
         $demandes = $this->suiviQuery($request->search, $request->statut)
@@ -571,15 +673,14 @@ class CircuitController extends Controller
      */
     public function historique(Tabdepot $tabdepot)
     {
-        $user = auth()->user();
-        $estSonPropreService = $user->ownsFile($tabdepot->service_assigne);
-
-        if (! $user->canAccessSuivi() && ! $user->canAccessCabinet() && ! $estSonPropreService) {
-            abort(403, "Vous n'avez pas accès à l'historique de ce courrier.");
+        if (! $tabdepot->consultablePar(auth()->user())) {
+            abort(403, __('Vous n\'avez pas accès à l\'historique de ce courrier.'));
         }
 
+        $tabdepot->load(['piecesJointes', 'copies', 'reponsesDepart']);
         $historiques = $tabdepot->historiques()->with('user')->paginate(10);
+        $filesDeCopie = $this->filesDeCopie();
 
-        return view('circuit.historique', compact('tabdepot', 'historiques'));
+        return view('circuit.historique', compact('tabdepot', 'historiques', 'filesDeCopie'));
     }
 }

@@ -43,8 +43,8 @@ class OrientationController extends Controller
         $request->validate([
             'name' => ['required', 'string', 'max:255', Rule::unique('orientation', 'name')],
         ], [
-            'name.required' => "Veuillez entrer le nom de l'orientation.",
-            'name.unique' => "Cette orientation existe déjà.",
+            'name.required' => __('Veuillez entrer le nom de l\'orientation.'),
+            'name.unique' => __('Cette orientation existe déjà.'),
         ]);
 
         $orientation = Orientation::create([
@@ -59,7 +59,7 @@ class OrientationController extends Controller
             ]);
         }
 
-        return redirect()->route('orientation.index')->with('success', "L'orientation « {$orientation->name} » a été ajoutée avec succès.");
+        return redirect()->route('orientation.index')->with('success', __('L\'orientation « :name » a été ajoutée avec succès.', ['name' => $orientation->name]));
     }
 
     public function update(Request $request, Orientation $orientation)
@@ -67,15 +67,15 @@ class OrientationController extends Controller
         $request->validate([
             'name' => ['required', 'string', 'max:255', Rule::unique('orientation', 'name')->ignore($orientation->id)],
         ], [
-            'name.required' => "Veuillez entrer le nom de l'orientation.",
-            'name.unique' => "Cette orientation existe déjà.",
+            'name.required' => __('Veuillez entrer le nom de l\'orientation.'),
+            'name.unique' => __('Cette orientation existe déjà.'),
         ]);
 
         // Met aussi à jour les comptes, courriers et notifications qui
         // référencent l'ancien nom (voir Orientation::renameTo()).
         $orientation->renameTo($request->name);
 
-        return redirect()->route('orientation.index')->with('success', "Orientation #{$orientation->id} modifiée avec succès.");
+        return redirect()->route('orientation.index')->with('success', __('Orientation #:id modifiée avec succès.', ['id' => $orientation->id]));
     }
 
     public function destroy(Orientation $orientation)
@@ -89,12 +89,12 @@ class OrientationController extends Controller
         $usersUtilisant = User::where('service', $orientation->name)->count();
 
         if ($demandesAssignees + $demandesOrigine + $usersUtilisant > 0) {
-            return redirect()->route('orientation.index')->with('error', "Impossible de supprimer « {$orientation->name} » : encore utilisée par {$demandesAssignees} courrier(s) assigné(s), {$demandesOrigine} courrier(s) interne(s) et {$usersUtilisant} compte(s) utilisateur.");
+            return redirect()->route('orientation.index')->with('error', __('Impossible de supprimer « :name » : encore utilisée par :demandesassignees courrier(s) assigné(s), :demandesorigine courrier(s) interne(s) et :usersutilisant compte(s) utilisateur.', ['name' => $orientation->name, 'demandesassignees' => $demandesAssignees, 'demandesorigine' => $demandesOrigine, 'usersutilisant' => $usersUtilisant]));
         }
 
         $id = $orientation->id;
         $orientation->delete();
 
-        return redirect()->route('orientation.index')->with('success', "Orientation #{$id} supprimée avec succès.");
+        return redirect()->route('orientation.index')->with('success', __('Orientation #:id supprimée avec succès.', ['id' => $id]));
     }
 }

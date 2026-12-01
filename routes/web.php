@@ -13,6 +13,13 @@ use App\Http\Controllers\CircuitController;
 Auth::routes(['register' => false, 'reset' => false, 'confirm' => false, 'verify' => false]);
 
 // Toutes les routes ci-dessous nécessitent d'être connecté
+// Langue de l'interface (français / arabe), accessible aussi depuis la page de connexion.
+Route::get('langue/{langue}', function (string $langue) {
+    abort_unless(in_array($langue, \App\Http\Middleware\SetLocale::LANGUES, true), 404);
+
+    return back()->withCookie(cookie()->forever('langue', $langue));
+})->name('langue');
+
 Route::middleware('auth')->group(function () {
 
     Route::get('/', [App\Http\Controllers\Admin\DashboardController::class, 'index'])->name('dashboard');
@@ -36,7 +43,26 @@ Route::middleware('auth')->group(function () {
     Route::delete('depot-corbeille/{id}', [TabdepotController::class, 'forceDelete'])->name('depot.force-delete');
     Route::delete('depot-corbeille', [TabdepotController::class, 'emptyTrash'])->name('depot.empty-trash');
 
-    Route::get('notifications', [ServiceNotificationController::class, 'index'])->name('notifications.index');
+    // Mon compte : chacun change lui-même son mot de passe.
+    Route::get('mon-compte', [App\Http\Controllers\CompteController::class, 'edit'])->name('compte.edit');
+    Route::put('mon-compte/mot-de-passe', [App\Http\Controllers\CompteController::class, 'updatePassword'])->name('compte.password');
+
+    // Documents joints (arrivée et départ), servis avec contrôle d'accès.
+    Route::get('pieces-jointes/{pieceJointe}', [App\Http\Controllers\PieceJointeController::class, 'show'])->name('pieces-jointes.show');
+    Route::delete('pieces-jointes/{pieceJointe}', [App\Http\Controllers\PieceJointeController::class, 'destroy'])->name('pieces-jointes.destroy');
+
+    // Registre du courrier départ.
+    Route::get('courrier-depart', [App\Http\Controllers\CourrierDepartController::class, 'index'])->name('depart.index');
+    Route::get('courrier-depart/export', [App\Http\Controllers\CourrierDepartController::class, 'exportExcel'])->name('depart.export');
+    Route::post('courrier-depart', [App\Http\Controllers\CourrierDepartController::class, 'store'])->name('depart.store');
+    Route::put('courrier-depart/{depart}', [App\Http\Controllers\CourrierDepartController::class, 'update'])->name('depart.update');
+    Route::delete('courrier-depart/{depart}', [App\Http\Controllers\CourrierDepartController::class, 'destroy'])->name('depart.destroy');
+
+    // Rapport mensuel d'activité.
+    Route::get('rapports', [App\Http\Controllers\RapportController::class, 'index'])->name('rapports.index');
+    Route::get('rapports/pdf', [App\Http\Controllers\RapportController::class, 'pdf'])->name('rapports.pdf');
+
+    Route::get('notifications',[ServiceNotificationController::class, 'index'])->name('notifications.index');
     Route::patch('notifications/{notification}/read', [ServiceNotificationController::class, 'markRead'])->name('notifications.read');
 
     // Circuit de la demande : Accueil -> Cabinet de Maire -> (Service ou Clôturée)

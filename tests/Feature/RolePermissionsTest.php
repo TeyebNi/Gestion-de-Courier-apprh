@@ -410,7 +410,7 @@ class RolePermissionsTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('circuitBellDropdown', false);
-        $response->assertSee("2 courrier(s) en attente d'annotations", false);
+        $response->assertSee("2 courrier(s) en attente d'annotations");
     }
 
     public function test_plain_service_user_does_not_see_the_circuit_bell(): void
